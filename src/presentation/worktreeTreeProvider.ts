@@ -28,6 +28,8 @@ import { passesFilter, showsRepository, WorktreeFilter } from '../domain/worktre
 /** Looks up what a session is doing, if the feature is on. */
 export interface ActivityLookup {
   find(sessionId: string): Activity | undefined
+  /** What any session is running inside a directory, if anything. */
+  findInDirectory(directory: string): Activity | undefined
 }
 
 /** Looks up CI build status for a worktree branch, if the feature is on. */
@@ -229,10 +231,22 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     return item
   }
 
-  /** The most recent session's activity, which is the one worth showing. */
+  /**
+   * A command running in this worktree shows here, whichever session runs it.
+   * Otherwise the most recent session's activity, except that its command
+   * running in some other worktree is that worktree's news, not this one's.
+   */
   private activityFor(worktree: Worktree): Activity | undefined {
+    const here = this.activities.findInDirectory(worktree.absolutePath)
+    if (here) {
+      return here
+    }
     const latest = worktree.claudeSessions[0]
-    return latest ? this.activities.find(latest.id) : undefined
+    const own = latest ? this.activities.find(latest.id) : undefined
+    if (own?.directory && !isWithin(own.directory, worktree.absolutePath)) {
+      return { ...own, label: 'working' }
+    }
+    return own
   }
 
   getParent(node: Node): Node | undefined {
@@ -304,6 +318,10 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     // need an async read, and this keeps it off the render path entirely.
     return item
   }
+}
+
+function isWithin(directory: string, root: string): boolean {
+  return directory === root || directory.startsWith(`${root}/`)
 }
 
 function describeAge(ms: number): string {

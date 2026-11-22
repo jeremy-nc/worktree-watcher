@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 
 import { ActivityReader, ActivitySnapshot } from '../application/ports'
@@ -29,10 +30,10 @@ export class TranscriptActivityReader implements ActivityReader {
       const buffer = Buffer.alloc(Math.min(size, TAIL_BYTES))
       await handle.read(buffer, 0, buffer.length, start)
 
-      const label = parseActivity(buffer.toString('utf8'))
+      const parsed = parseActivity(buffer.toString('utf8'), os.homedir())
       return {
         directory: path.dirname(file),
-        activity: label ? { label, at: mtimeMs } : undefined
+        activity: parsed ? { ...parsed, at: mtimeMs } : undefined
       }
     } catch {
       return { directory: path.dirname(file) }

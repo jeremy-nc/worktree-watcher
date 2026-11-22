@@ -13,10 +13,21 @@
  */
 
 export interface Activity {
-  /** Plain wording: `running Bash`, `thinking`, `idle`. */
+  /** Plain wording: `running detekt`, `thinking`, `idle`. */
   readonly label: string
   /** Epoch ms of the transcript's last write. */
   readonly at: number
+  /**
+   * Where a running command runs, when the last entry is a command. A session
+   * reaches into other worktrees with `cd`, and the row that should say
+   * `running detekt` is the one being linted, not the one the session started in.
+   */
+  readonly directory?: string
+}
+
+export interface ParsedActivity {
+  readonly label: string
+  readonly directory?: string
 }
 
 /**
@@ -30,12 +41,24 @@ export interface Activity {
 const BLOCKING_TOOLS = new Set(['AskUserQuestion'])
 
 /**
+ * The few kinds of command worth naming on a row. Anything else stays
+ * `running Bash`: the row has no room for a description, and these are the
+ * long-running ones you wait on.
+ */
+const COMMAND_TAGS: ReadonlyArray<readonly [tag: string, pattern: RegExp]> = [
+  ['detekt', /detekt/i],
+  ['tests', /\b(tests?|pytest|jest|vitest|mocha)\b/i],
+  ['build', /\b(build|assemble|compile|tsc)\b/i]
+]
+
+/**
  * Reads the final meaningful entry from a transcript tail.
  *
  * The tail may begin mid-line, and a live session's final line may be half
  * written, so unparseable lines are skipped rather than treated as an error.
+ * `home` expands a leading `~` in a `cd` target.
  */
-export function parseActivity(transcriptTail: string): string | undefined {
+export function parseActivity(transcriptTail: string, home = ''): ParsedActivity | undefined {
   const lines = transcriptTail.split('\n').filter((line) => line.trim().length > 0)
 
   for (let index = lines.length - 1; index >= 0; index--) {
@@ -48,26 +71,89 @@ export function parseActivity(transcriptTail: string): string | undefined {
 
     const content = entry.message?.content
     if (entry.type === 'assistant' && Array.isArray(content)) {
-      const tool = content.find((part) => part?.type === 'tool_use' && part.name)?.name
-      if (!tool) {
+      const call = content.find((part) => part?.type === 'tool_use' && part.name)
+      if (!call?.name) {
         // The turn ended with prose. Nothing is pending — the session is simply
         // finished until someone types again.
-        return 'idle'
+        return { label: 'idle' }
       }
-      return BLOCKING_TOOLS.has(tool) ? `waiting for you · ${tool}` : `running ${tool}`
+      if (BLOCKING_TOOLS.has(call.name)) {
+        return { label: `waiting for you · ${call.name}` }
+      }
+      if (call.name === 'Bash') {
+        const command = call.input?.command ?? ''
+        const tag = commandTag(command)
+        return {
+          label: `running ${tag ?? 'Bash'}`,
+          directory: commandDirectory(command, entry.cwd, home)
+        }
+      }
+      return { label: `running ${call.name}` }
     }
     if (entry.type === 'user') {
       // A tool result coming back means the model is about to carry on.
       const isToolResult =
         Array.isArray(content) && content.some((part) => part?.type === 'tool_result')
-      return isToolResult ? 'working' : 'thinking'
+      return { label: isToolResult ? 'working' : 'thinking' }
     }
   }
 
   return undefined
 }
 
+/** `detekt`, `tests`, `build`, `detekt + tests`, or undefined for anything else. */
+export function commandTag(command: string): string | undefined {
+  const tags = COMMAND_TAGS.filter(([, pattern]) => pattern.test(command)).map(([tag]) => tag)
+  return tags.length > 0 ? tags.slice(0, 2).join(' + ') : undefined
+}
+
+/**
+ * The directory a command runs in: a leading `cd <path>` or `git -C <path>`
+ * wins, otherwise the session's own directory. Relative targets are left to
+ * the session's directory too, since resolving them is a guess.
+ */
+export function commandDirectory(
+  command: string,
+  cwd: string | undefined,
+  home: string
+): string | undefined {
+  const target =
+    /^\s*\(?\s*cd\s+("([^"]+)"|'([^']+)'|(\S+))/.exec(command) ??
+    /\bgit\s+-C\s+("([^"]+)"|'([^']+)'|(\S+))/.exec(command)
+  const raw = target?.[2] ?? target?.[3] ?? target?.[4]
+  if (!raw) {
+    return cwd
+  }
+  const expanded = raw === '~' ? home : raw.startsWith('~/') ? `${home}${raw.slice(1)}` : raw
+  if (!expanded.startsWith('/')) {
+    return cwd
+  }
+  return expanded.replace(/\/+$/, '')
+}
+
+/**
+ * The activity happening inside a directory, from any session: the command
+ * runs there, or somewhere beneath it. The newest wins when several do.
+ */
+export function activityIn(
+  directory: string,
+  activities: Iterable<Activity>
+): Activity | undefined {
+  let found: Activity | undefined
+  for (const activity of activities) {
+    const where = activity.directory
+    if (!where || !(where === directory || where.startsWith(`${directory}/`))) {
+      continue
+    }
+    if (!found || activity.at > found.at) {
+      found = activity
+    }
+  }
+  return found
+}
+
 interface TranscriptEntry {
   type?: string
-  message?: { content?: Array<{ type?: string; name?: string }> }
+  cwd?: string
+  message?: { content?: Array<{ type?: string; name?: string; input?: { command?: string } }> }
 }

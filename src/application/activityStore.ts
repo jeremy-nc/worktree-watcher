@@ -1,4 +1,4 @@
-import { Activity } from '../domain/activity'
+import { Activity, activityIn } from '../domain/activity'
 import { Emitter } from './emitter'
 import { ActivityReader, ActivitySettings, Disposable, DirectoryWatcher, Logger } from './ports'
 
@@ -43,6 +43,11 @@ export class ActivityStore implements Disposable {
 
   find(sessionId: string): Activity | undefined {
     return this.activities.get(sessionId)
+  }
+
+  /** What any session is running inside a directory, if anything. */
+  findInDirectory(directory: string): Activity | undefined {
+    return activityIn(directory, this.activities.values())
   }
 
   activate(): Disposable {
@@ -153,7 +158,7 @@ function sameActivities(a: ReadonlyMap<string, Activity>, b: ReadonlyMap<string,
   }
   for (const [id, activity] of a) {
     const other = b.get(id)
-    if (!other || other.label !== activity.label || other.at !== activity.at) {
+    if (!other || other.label !== activity.label || other.at !== activity.at || other.directory !== activity.directory) {
       return false
     }
   }

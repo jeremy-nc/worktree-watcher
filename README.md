@@ -563,6 +563,7 @@ Read from the last entry of the session's transcript:
 | Last transcript entry | Reads as |
 |---|---|
 | Assistant called a tool | `running Bash` |
+| Assistant ran a command recognised as detekt, tests or a build | `running detekt`, `running tests`, `running build` |
 | Assistant called a **blocking** tool | `waiting for you · AskUserQuestion` |
 | Assistant finished its turn | `idle` |
 | A tool result came back | `working` |
@@ -570,6 +571,17 @@ Read from the last entry of the session's transcript:
 
 Nothing is inferred — no "probably stuck", no idle threshold. It reports the last
 thing that happened and stops there.
+
+**A command shows on the row of the worktree it runs in.** Sessions reach into
+other worktrees (`cd ~/Code/upside.worktrees/feature/X && ./gradlew detekt`), and
+the row worth marking is the one being linted, not the one the session started
+in. Each transcript entry carries the session's directory and the command
+carries any leading `cd` or `git -C`, so the command's directory is known; the
+row for that worktree says `running detekt` whichever session is running it,
+and the session's own row says plain `working` meanwhile. Once the command
+finishes the tag goes with it: the row says `working`, then whatever comes next.
+The three recognised kinds are the long ones you wait on; everything else stays
+`running Bash`.
 
 **`idle` is not a judgement about elapsed time.** It is the literal reading of a
 transcript whose last entry is the assistant finishing its turn: nothing is
