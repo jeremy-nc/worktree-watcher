@@ -91,6 +91,47 @@ describe('parseActivity', () => {
   })
 })
 
+describe('parseActivity with a background command', () => {
+  const started = entry({
+    type: 'assistant',
+    cwd: WORKTREE,
+    message: {
+      content: [
+        { type: 'tool_use', id: 'toolu_bg1', name: 'Bash', input: { command: './gradlew test detekt', run_in_background: true } }
+      ]
+    }
+  })
+  const startedResult = entry({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_bg1', content: 'Command running in background with ID: bpxpceczb.' }] }
+  })
+  const prose = entry({ type: 'assistant', message: { content: [{ type: 'text', text: 'Tests are running in the background.' }] } })
+  const finished = entry({
+    type: 'user',
+    message: { content: '<task-notification>\n<task-id>bpxpceczb</task-id>\n<tool-use-id>toolu_bg1</tool-use-id>\n<status>completed</status>\n</task-notification>' }
+  })
+  const stopped = entry({
+    type: 'user',
+    message: { content: [{ type: 'text', text: '<task-notification><tool-use-id>toolu_bg1</tool-use-id><status>stopped</status></task-notification>' }] }
+  })
+
+  it('keeps reporting the command while the session writes prose', () => {
+    assert.deepEqual(parseActivity([started, startedResult, prose].join('\n'), HOME), {
+      label: 'running detekt + tests',
+      directory: WORKTREE
+    })
+  })
+
+  it('lets go of it once its notification arrives, completed or stopped', () => {
+    assert.equal(parseActivity([started, startedResult, prose, finished].join('\n'), HOME)?.label, 'thinking')
+    assert.equal(parseActivity([started, startedResult, prose, stopped, assistantText].join('\n'), HOME)?.label, 'idle')
+  })
+
+  it('still puts a question to you ahead of it', () => {
+    assert.equal(parseActivity([started, startedResult, askUserQuestion].join('\n'), HOME)?.label, 'waiting for you · AskUserQuestion')
+  })
+})
+
 describe('commandTag', () => {
   it('recognises detekt, tests and builds', () => {
     assert.equal(commandTag('cd /x && ./gradlew detekt'), 'detekt')

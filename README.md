@@ -583,6 +583,19 @@ finishes the tag goes with it: the row says `working`, then whatever comes next.
 The three recognised kinds are the long ones you wait on; everything else stays
 `running Bash`.
 
+**A command started in the background counts as running until its notification
+comes back.** Claude Code records a background command as a Bash call with
+`run_in_background`, and its end as a later `<task-notification>` naming the
+same tool-use id, whether it completed or was stopped. In between, the session
+usually writes prose and goes idle, so the last entry alone would read `idle`
+while a ten-minute build runs; the open background command wins instead, on
+the row of the worktree it runs in. A question to you still comes first. A
+command started further back than the 64KB tail reaches is not seen, and
+reads as finished.
+
+Work a subagent does is in the subagent's own transcript, so a session that
+hands detekt to an agent reads as `running Agent`.
+
 **`idle` is not a judgement about elapsed time.** It is the literal reading of a
 transcript whose last entry is the assistant finishing its turn: nothing is
 pending, the session is simply done until someone types again. That is why it is

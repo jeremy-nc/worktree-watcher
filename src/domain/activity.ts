@@ -59,16 +59,34 @@ const COMMAND_TAGS: ReadonlyArray<readonly [tag: string, pattern: RegExp]> = [
  * `home` expands a leading `~` in a `cd` target.
  */
 export function parseActivity(transcriptTail: string, home = ''): ParsedActivity | undefined {
-  const lines = transcriptTail.split('\n').filter((line) => line.trim().length > 0)
+  const entries = parseEntries(transcriptTail)
+  const last = lastEntryActivity(entries, home)
+  if (last?.label.startsWith('waiting for you')) {
+    return last
+  }
+  // A command started in the background keeps running while the session goes
+  // on to write prose or idle, and it is the long one worth reporting.
+  return openBackgroundCommand(entries, home) ?? last
+}
 
-  for (let index = lines.length - 1; index >= 0; index--) {
-    let entry: TranscriptEntry
-    try {
-      entry = JSON.parse(lines[index]) as TranscriptEntry
-    } catch {
+function parseEntries(transcriptTail: string): TranscriptEntry[] {
+  const entries: TranscriptEntry[] = []
+  for (const line of transcriptTail.split('\n')) {
+    if (line.trim().length === 0) {
       continue
     }
+    try {
+      entries.push(JSON.parse(line) as TranscriptEntry)
+    } catch {
+      // A tail that begins mid-line, or a live session's half-written last line.
+    }
+  }
+  return entries
+}
 
+function lastEntryActivity(entries: readonly TranscriptEntry[], home: string): ParsedActivity | undefined {
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const entry = entries[index]
     const content = entry.message?.content
     if (entry.type === 'assistant' && Array.isArray(content)) {
       const call = content.find((part) => part?.type === 'tool_use' && part.name)
@@ -81,12 +99,7 @@ export function parseActivity(transcriptTail: string, home = ''): ParsedActivity
         return { label: `waiting for you · ${call.name}` }
       }
       if (call.name === 'Bash') {
-        const command = call.input?.command ?? ''
-        const tag = commandTag(command)
-        return {
-          label: `running ${tag ?? 'Bash'}`,
-          directory: commandDirectory(command, entry.cwd, home)
-        }
+        return commandActivity(call.input?.command ?? '', entry.cwd, home)
       }
       return { label: `running ${call.name}` }
     }
@@ -97,8 +110,64 @@ export function parseActivity(transcriptTail: string, home = ''): ParsedActivity
       return { label: isToolResult ? 'working' : 'thinking' }
     }
   }
-
   return undefined
+}
+
+/**
+ * The newest background command with no completion notification yet.
+ *
+ * Claude Code records a background command as a Bash call with
+ * `run_in_background`, and its end as a later user entry holding a
+ * `<task-notification>` with the same `<tool-use-id>`, whether it completed or
+ * was stopped. One started further back than the tail reaches is not seen,
+ * and reads as finished.
+ */
+function openBackgroundCommand(entries: readonly TranscriptEntry[], home: string): ParsedActivity | undefined {
+  const finished = new Set<string>()
+  for (const entry of entries) {
+    if (entry.type !== 'user') {
+      continue
+    }
+    const text = userText(entry)
+    if (!text.includes('<task-notification>')) {
+      continue
+    }
+    for (const match of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) {
+      finished.add(match[1])
+    }
+  }
+
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const entry = entries[index]
+    const content = entry.message?.content
+    if (entry.type !== 'assistant' || !Array.isArray(content)) {
+      continue
+    }
+    for (const part of content) {
+      if (part?.type === 'tool_use' && part.name === 'Bash' && part.input?.run_in_background && part.id && !finished.has(part.id)) {
+        return commandActivity(part.input.command ?? '', entry.cwd, home)
+      }
+    }
+  }
+  return undefined
+}
+
+function commandActivity(command: string, cwd: string | undefined, home: string): ParsedActivity {
+  const tag = commandTag(command)
+  return {
+    label: `running ${tag ?? 'Bash'}`,
+    directory: commandDirectory(command, cwd, home)
+  }
+}
+
+function userText(entry: TranscriptEntry): string {
+  const content = entry.message?.content
+  if (typeof content === 'string') {
+    return content
+  }
+  return Array.isArray(content)
+    ? content.map((part) => (part?.type === 'text' ? (part.text ?? '') : '')).join('\n')
+    : ''
 }
 
 /** `detekt`, `tests`, `build`, `detekt + tests`, or undefined for anything else. */
@@ -155,5 +224,15 @@ export function activityIn(
 interface TranscriptEntry {
   type?: string
   cwd?: string
-  message?: { content?: Array<{ type?: string; name?: string; input?: { command?: string } }> }
+  message?: {
+    content?:
+      | string
+      | Array<{
+          type?: string
+          name?: string
+          id?: string
+          text?: string
+          input?: { command?: string; run_in_background?: boolean }
+        }>
+  }
 }
