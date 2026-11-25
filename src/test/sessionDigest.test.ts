@@ -98,7 +98,7 @@ describe('extractDigest on a quiet day', () => {
 describe('digestPrompt', () => {
   it('gives the model the facts with their times and asks for the ask first', () => {
     const prompt = digestPrompt(extractDigest(transcript, { sessionId: SESSION, since: new Date(2026, 10, 25).getTime() }))
-    assert.match(prompt, /starting with "To continue:"/)
+    assert.match(prompt, /starting with "Next:"/)
     assert.match(prompt, /Wed 25 Nov 4:41 pm: "Which way/)
     assert.match(prompt, /Wed 25 Nov 10:05 am: opened a pull request/)
     assert.match(prompt, /Open question to the engineer: yes/)
@@ -109,7 +109,7 @@ describe('digestPrompt', () => {
 describe('summary records', () => {
   const record: SummaryRecord = {
     sessionId: SESSION,
-    summary: 'Harry reviewed the change.\n\nTo continue: choose A or B.',
+    summary: 'Harry reviewed the change.\n\nNext: choose A or B.',
     writtenAt: '2026-11-26T09:31:00.000Z',
     coversTo: '2026-11-25T05:41:00.000Z',
     transcriptBytes: 5036875
@@ -125,7 +125,7 @@ describe('summary records', () => {
   })
 
   it('give the next step as one line, or the opening when the note lost its shape', () => {
-    assert.equal(nextStepOf(record.summary), 'To continue: choose A or B.')
+    assert.equal(nextStepOf(record.summary), 'Next: choose A or B.')
     assert.equal(nextStepOf('\n\nFirst.\nStill first.\n\nSecond.'), 'First. Still first.')
   })
 

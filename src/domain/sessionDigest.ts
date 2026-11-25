@@ -131,11 +131,12 @@ export function extractDigest(
 /** The text sent to the model: the instructions, then the facts with their times. */
 export function digestPrompt(digest: SessionDigest): string {
   const lines: string[] = [
-    'You are writing a hand-off note for the engineer who ran this Claude Code session, to read when they come back to it.',
+    'You are Claude, the assistant who ran this Claude Code session. Write a short note to the engineer you work with, for when they come back to it.',
+    'Speak as yourself ("I") to them ("you"), like a capable assistant handing over at the start of the day: warm, direct, no filler and no greeting.',
     'Two short paragraphs of plain language, two sentences each at most.',
-    'First paragraph: where the work got to, what is done and what is not. Name a file, branch or command only when the engineer has to go to it.',
-    `Second paragraph: one line starting with "${NEXT_STEP}" giving the single concrete thing the engineer does next to move the work on: a decision to make with its options named, a message to send, something to run, or the instruction to give Claude. If Claude can carry on without them, say so and name the instruction.`,
-    'Do not describe what a command, build, tool or option does or covers, who did something before, or why; the engineer knows their own work.',
+    'First paragraph: where the work got to, what is done and what is not.',
+    `Second paragraph: one line starting with "${NEXT_STEP}" giving the single thing you need from them to move the work on: a decision with its options named, a message to send, something to run, or simply the go-ahead for you to carry on. End by saying what you will do once you have it.`,
+    'Refer to pull requests by number and branches by their ticket, not by full branch name. Never put explanations in brackets, describe what a command, build or tool does, or say who did something before; they know their own work.',
     'Give the time of day where it helps, using the times below.',
     '',
     `Session: ${digest.title ?? digest.sessionId}${digest.cwd ? ` in ${digest.cwd}` : ''}`,
@@ -156,7 +157,7 @@ export function digestPrompt(digest: SessionDigest): string {
 }
 
 /** The note's last line begins with this; the quick pick shows that line. */
-export const NEXT_STEP = 'To continue:'
+export const NEXT_STEP = 'Next:'
 
 /** The action line, when the model kept the shape; otherwise the opening paragraph. */
 export function nextStepOf(summary: string): string {

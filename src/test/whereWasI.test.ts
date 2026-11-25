@@ -93,7 +93,7 @@ describe('the row text', () => {
   }
   const summary: SummaryRecord = {
     sessionId: SESSION,
-    summary: 'Harry reviewed the change.\n\nTo continue: choose A or B;\nClaude recommends A.',
+    summary: 'Harry reviewed the change.\n\nNext: choose A or B;\nClaude recommends A.',
     writtenAt: '2026-11-26T09:31:00.000Z',
     transcriptBytes: 1
   }
@@ -104,7 +104,7 @@ describe('the row text', () => {
   })
 
   it("details the note's next step when there is one for the latest session", () => {
-    assert.equal(whereDetail(item, pullRequest, summary), 'To continue: choose A or B; Claude recommends A.')
+    assert.equal(whereDetail(item, pullRequest, summary), 'Next: choose A or B; Claude recommends A.')
   })
 
   it('details the facts when there is no summary, or one for an older session', () => {

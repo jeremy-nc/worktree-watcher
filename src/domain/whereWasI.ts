@@ -82,7 +82,7 @@ export function whereDescription(item: RecentWorktree, pullRequest: PullRequest 
 const DETAIL_CHARS = 160
 
 /**
- * One line under the row: the note's "To continue:" line when there is one,
+ * One line under the row: the note's "Next:" line when there is one,
  * otherwise the facts the panel already has. The note is only trusted while
  * it is for the latest session.
  */

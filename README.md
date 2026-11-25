@@ -128,22 +128,22 @@ Where was I                                                            [book]
 ```
 
 Each row is a session: its title, then repository, branch and pull request,
-then its note's "To continue:" line, or the facts the panel already has when
+then its note's "Next:" line, or the facts the panel already has when
 there is none. Enter opens the session. The row's book shows the full note. The book in
 the title writes the missing notes one by one, with progress and a cancel, and
 redraws as each lands.
 
 ### Summarise
 
-Rows with a session have a `$(book)` action that shows a short note: where the
-work got to, then the one thing you do to continue it:
+Rows with a session have a `$(book)` action that shows a short note from
+Claude: where the work got to, then the one thing it needs from you:
 
 ```
-Harry reviewed the dead-letter alert change at 4:12 pm and Claude drafted a
-reply. Nothing has been pushed since.
+Harry reviewed the dead-letter alert change at 4:12 pm and I drafted a reply
+for you. Nothing has been pushed since.
 
-To continue: choose A (point the alert at the trigger subscription's backlog)
-or B (merge as is), then tell Claude; it recommends A.
+Next: tell me whether to point the alert at the trigger subscription's backlog
+or merge as is; I'd go with the backlog. I'll make the change and push.
 
 Written 2m ago · covers to yesterday 4:41 pm        [Open Session] [Open PR] [Refresh]
 ```
