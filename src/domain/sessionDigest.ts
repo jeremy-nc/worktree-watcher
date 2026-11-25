@@ -7,12 +7,35 @@
  * asked for, what was done, what was last said, and whether anything is
  * waiting on you. Those are a few kilobytes, with their times.
  */
-import { commandTag } from './activity'
+import { commandDirectory, commandTag } from './activity'
 import { describeWhen } from './display'
+import { Repository, Worktree } from './model'
+import { PullRequest } from './pullRequest'
 
 export interface DigestEntry {
   readonly at: number
   readonly text: string
+  /** Whether it happened in the worktree the note is for; unset when there is no focus. */
+  readonly here?: boolean
+}
+
+export interface DigestFile {
+  readonly path: string
+  readonly here?: boolean
+}
+
+export interface FocusBranch {
+  readonly branch: string
+  readonly path: string
+  readonly pullRequest?: Pick<PullRequest, 'number' | 'title' | 'state'>
+}
+
+/**
+ * The worktree a note is written for, and the session's other worktrees, so
+ * the note can say what this branch is for and how it fits with the rest.
+ */
+export interface DigestFocus extends FocusBranch {
+  readonly siblings: readonly FocusBranch[]
 }
 
 export interface SessionDigest {
@@ -24,10 +47,11 @@ export interface SessionDigest {
   readonly to?: number
   readonly prompts: readonly DigestEntry[]
   readonly lastSaid: readonly DigestEntry[]
-  readonly filesEdited: readonly string[]
+  readonly filesEdited: readonly DigestFile[]
   readonly commands: readonly DigestEntry[]
   readonly openQuestion: boolean
   readonly transcriptBytes: number
+  readonly focus?: DigestFocus
 }
 
 const EDITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
@@ -40,16 +64,19 @@ const SAID_CHARS = 700
 
 export function extractDigest(
   transcript: string,
-  options: { readonly sessionId: string; readonly since: number }
+  options: { readonly sessionId: string; readonly since: number; readonly focus?: DigestFocus; readonly home?: string }
 ): SessionDigest {
   const entries = parseEntries(transcript)
+  const focus = options.focus
+  const within = (directory: string | undefined): boolean | undefined =>
+    focus && (directory === focus.path || (directory?.startsWith(`${focus.path}/`) ?? false))
   let title: string | undefined
   let cwd: string | undefined
   let from: number | undefined
   let to: number | undefined
   const prompts: DigestEntry[] = []
   const said: DigestEntry[] = []
-  const files = new Set<string>()
+  const files = new Map<string, DigestFile>()
   const commands: DigestEntry[] = []
   let lastAssistant: 'text' | 'question' | 'other' | undefined
 
@@ -91,11 +118,13 @@ export function extractDigest(
         }
         noteSpan(at)
         if (EDITING_TOOLS.has(part.name) && part.input?.file_path) {
-          files.add(part.input.file_path)
+          const file = part.input.file_path
+          files.set(file, { path: file, here: within(file) })
         } else if (part.name === 'Bash') {
-          const noted = describeCommand(part.input?.command ?? '', part.input?.description)
+          const command = part.input?.command ?? ''
+          const noted = describeCommand(command, part.input?.description)
           if (noted) {
-            commands.push({ at, text: noted })
+            commands.push({ at, text: noted, here: within(commandDirectory(command, entry.cwd, options.home ?? '')) })
           }
         }
       }
@@ -121,11 +150,47 @@ export function extractDigest(
     to,
     prompts: keptPrompts,
     lastSaid: said.slice(-LAST_SAID_KEPT),
-    filesEdited: [...files],
+    filesEdited: [...files.values()],
     commands: commands.slice(-COMMANDS_KEPT),
     openQuestion: lastAssistant === 'question',
-    transcriptBytes: Buffer.byteLength(transcript, 'utf8')
+    transcriptBytes: Buffer.byteLength(transcript, 'utf8'),
+    ...(focus && { focus })
   }
+}
+
+/**
+ * The focus for a note on this worktree: its branch and pull request, plus
+ * the other worktrees its latest session is recorded in, across repositories.
+ */
+export function focusOn(
+  worktree: Worktree,
+  repositories: readonly Repository[],
+  pullRequestFor: (repository: Repository, worktree: Worktree) => PullRequest | undefined
+): DigestFocus | undefined {
+  const latest = worktree.claudeSessions[0]
+  if (!latest) {
+    return undefined
+  }
+  const branchOf = (repository: Repository, candidate: Worktree): FocusBranch => {
+    const pullRequest = pullRequestFor(repository, candidate)
+    return {
+      branch: candidate.branch ?? candidate.folderPath,
+      path: candidate.absolutePath,
+      ...(pullRequest && { pullRequest: { number: pullRequest.number, title: pullRequest.title, state: pullRequest.state } })
+    }
+  }
+  let own: FocusBranch | undefined
+  const siblings: FocusBranch[] = []
+  for (const repository of repositories) {
+    for (const candidate of repository.worktrees) {
+      if (candidate.absolutePath === worktree.absolutePath) {
+        own = branchOf(repository, candidate)
+      } else if (!candidate.isMain && candidate.claudeSessions.some((session) => session.id === latest.id)) {
+        siblings.push(branchOf(repository, candidate))
+      }
+    }
+  }
+  return { ...(own ?? { branch: worktree.branch ?? worktree.folderPath, path: worktree.absolutePath }), siblings }
 }
 
 /** The text sent to the model: the instructions, then the facts with their times. */
@@ -133,23 +198,43 @@ export function digestPrompt(digest: SessionDigest): string {
   const lines: string[] = [
     'You are Claude, the assistant who ran this Claude Code session. Write a short note to the engineer you work with, for when they come back to it.',
     'Speak as yourself ("I") to them ("you"), like a capable assistant handing over at the start of the day: warm, direct, no filler and no greeting.',
-    'Two short paragraphs of plain language, two sentences each at most.',
-    'First paragraph: where the work got to, what is done and what is not.',
-    `Second paragraph: one line starting with "${NEXT_STEP}" giving the single thing you need from them to move the work on: a decision with its options named, a message to send, or simply the go-ahead for you to carry on. Anything you could run yourself, such as a build or a command, you offer to do rather than ask them to do by hand. Close with what you will do once you have their answer.`,
+    ...(digest.focus
+      ? [
+          'Short paragraphs of plain language, two sentences each at most.',
+          `First paragraph: what the branch ${describeBranch(digest.focus)} is for${digest.focus.siblings.length ? ' and how it fits with the session\'s other branches' : ''}, in one or two sentences. The note is read from that branch, so it is about that branch; the rest of the session is context.`,
+          'Second paragraph: where the work on this branch got to, what is done and what is not.'
+        ]
+      : [
+          'Two short paragraphs of plain language, two sentences each at most.',
+          'First paragraph: where the work got to, what is done and what is not.'
+        ]),
+    `Last paragraph: one line starting with "${NEXT_STEP}" giving the single thing you need from them to move the work on: a decision with its options named, a message to send, or simply the go-ahead for you to carry on. Anything you could run yourself, such as a build or a command, you offer to do rather than ask them to do by hand. Close with what you will do once you have their answer.`,
     'Refer to pull requests by number and branches by their ticket, not by full branch name. Never put explanations in brackets, describe what a command, build or tool does, or say who did something before; they know their own work.',
     'Give the time of day where it helps, using the times below.',
     '',
     `Session: ${digest.title ?? digest.sessionId}${digest.cwd ? ` in ${digest.cwd}` : ''}`,
+    ...(digest.focus
+      ? [
+          `This note is for the branch ${describeBranch(digest.focus)} at ${digest.focus.path}`,
+          digest.focus.siblings.length
+            ? `The same session also worked on: ${digest.focus.siblings.map(describeBranch).join('; ')}`
+            : 'This is the only branch the session worked on'
+        ]
+      : []),
     `Period: ${digest.from !== undefined ? formatWhen(digest.from) : 'unknown'} to ${digest.to !== undefined ? formatWhen(digest.to) : 'unknown'}`,
     `Open question to the engineer: ${digest.openQuestion ? 'yes' : 'no'}`,
     '',
     'The engineer asked:'
   ]
   lines.push(...(digest.prompts.length ? digest.prompts.map((p) => `- ${formatWhen(p.at)}: "${p.text}"`) : ['- (nothing in this period)']))
-  lines.push('', 'Done:')
-  lines.push(...(digest.commands.length ? digest.commands.map((c) => `- ${formatWhen(c.at)}: ${c.text}`) : ['- (no commands worth noting)']))
-  if (digest.filesEdited.length) {
-    lines.push(`- files edited: ${digest.filesEdited.slice(0, 20).join(', ')}${digest.filesEdited.length > 20 ? ', …' : ''}`)
+  if (digest.focus) {
+    lines.push('', 'Done on this branch:')
+    lines.push(...doneLines(digest.commands.filter((c) => c.here), digest.filesEdited.filter((f) => f.here)))
+    lines.push('', 'Done elsewhere in the session:')
+    lines.push(...doneLines(digest.commands.filter((c) => !c.here), digest.filesEdited.filter((f) => !f.here)))
+  } else {
+    lines.push('', 'Done:')
+    lines.push(...doneLines(digest.commands, digest.filesEdited))
   }
   lines.push('', 'Claude last said:')
   lines.push(...(digest.lastSaid.length ? digest.lastSaid.map((s) => `- ${formatWhen(s.at)}: "${s.text}"`) : ['- (nothing)']))
@@ -163,6 +248,20 @@ export const NEXT_STEP = 'Next:'
 export function nextStepOf(summary: string): string {
   const paragraphs = summary.trim().split(/\n\s*\n/).map((paragraph) => paragraph.replace(/\s+/g, ' ').trim())
   return paragraphs.find((paragraph) => paragraph.startsWith(NEXT_STEP)) ?? paragraphs[0] ?? ''
+}
+
+function doneLines(commands: readonly DigestEntry[], files: readonly DigestFile[]): string[] {
+  const lines = commands.length ? commands.map((c) => `- ${formatWhen(c.at)}: ${c.text}`) : ['- (no commands worth noting)']
+  if (files.length) {
+    lines.push(`- files edited: ${files.slice(0, 20).map((f) => f.path).join(', ')}${files.length > 20 ? ', …' : ''}`)
+  }
+  return lines
+}
+
+function describeBranch(branch: FocusBranch): string {
+  return branch.pullRequest
+    ? `${branch.branch} (${branch.pullRequest.state} pull request #${branch.pullRequest.number} "${branch.pullRequest.title}")`
+    : branch.branch
 }
 
 export interface SummaryRecord {

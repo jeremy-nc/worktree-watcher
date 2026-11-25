@@ -1,5 +1,5 @@
 import { Worktree } from '../domain/model'
-import { digestPrompt, extractDigest, SummaryRecord } from '../domain/sessionDigest'
+import { DigestFocus, digestPrompt, extractDigest, SummaryRecord } from '../domain/sessionDigest'
 import { SessionSummariser, SummaryStore, TranscriptReader } from './ports'
 
 export type SummaryOutcome =
@@ -21,7 +21,12 @@ export class SessionSummaries {
     private readonly transcripts: TranscriptReader,
     private readonly summariser: SessionSummariser,
     private readonly store: SummaryStore,
-    private readonly options: { readonly windowMs: () => number; readonly now?: () => number }
+    private readonly options: {
+      readonly windowMs: () => number
+      readonly focus?: (worktree: Worktree) => DigestFocus | undefined
+      readonly home?: string
+      readonly now?: () => number
+    }
   ) {}
 
   async summarise(worktree: Worktree, force = false): Promise<SummaryOutcome> {
@@ -45,7 +50,12 @@ export class SessionSummaries {
     }
 
     const now = (this.options.now ?? Date.now)()
-    const digest = extractDigest(transcript.text, { sessionId: latest.id, since: now - this.options.windowMs() })
+    const digest = extractDigest(transcript.text, {
+      sessionId: latest.id,
+      since: now - this.options.windowMs(),
+      focus: this.options.focus?.(worktree),
+      home: this.options.home
+    })
     const summary = await this.summariser.summarise(digestPrompt(digest))
     const record: SummaryRecord = {
       sessionId: latest.id,

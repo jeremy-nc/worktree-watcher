@@ -136,11 +136,16 @@ redraws as each lands.
 ### Summarise
 
 Rows with a session have a `$(book)` action that shows a short note from
-Claude: where the work got to, then the one thing it needs from you:
+Claude about that branch: what it is for and how it fits with the session's
+other branches, where its work got to, then the one thing Claude needs from
+you:
 
 ```
-Harry reviewed the dead-letter alert change at 4:12 pm and I drafted a reply
-for you. Nothing has been pushed since.
+DOS-464 is the self-healing for the dead-letter alerts; it sits on top of
+DOS-470, which added the alert policies themselves.
+
+Harry reviewed the alert change at 4:12 pm and I drafted a reply for you.
+Nothing has been pushed since.
 
 Next: tell me whether to point the alert at the trigger subscription's backlog
 or merge as is; I'd go with the backlog. I'll make the change and push.
@@ -152,7 +157,10 @@ It is written by a headless `claude -p` (`--no-session-persistence`, no tools,
 `worktreeWatcher.summaries.model` to pick the model) from a **digest** of the
 transcript, never the transcript itself: your own prompts in the period with
 their times, the commands worth noting (pushes, pull requests, tests, detekt),
-files edited, what Claude last said, and whether a question is open. A day's
+files edited, what Claude last said, and whether a question is open. A session
+can work on several worktrees, so the digest is focused on the one you clicked:
+its branch and pull request, the session's other worktrees and their pull
+requests, and each command and edit marked as on this branch or elsewhere. A day's
 transcript runs to megabytes; the digest is a few kilobytes. The period is
 twice `catchUp.hours`, widened to the last few prompts on a quiet day.
 

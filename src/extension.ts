@@ -11,7 +11,7 @@ import { ClaudeSession, Repository, WORKTREES_SUFFIX } from './domain/model'
 import { addressBotCommentsPrompt, BranchRef, PullRequest } from './domain/pullRequest'
 import { PullRequestSidecars } from './application/pullRequestSidecars'
 import { SessionSummaries } from './application/sessionSummaries'
-import { summaryFooter, SummaryRecord } from './domain/sessionDigest'
+import { focusOn, summaryFooter, SummaryRecord } from './domain/sessionDigest'
 import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
 import { ClaudePrintSummariser } from './infrastructure/claudePrintSummariser'
 import { FsSummaryStore } from './infrastructure/fsSummaryStore'
@@ -151,7 +151,11 @@ export function activate(context: vscode.ExtensionContext): void {
     transcripts,
     new ClaudePrintSummariser(() => settings.summaryModel, logger),
     summaryStore,
-    { windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000 }
+    {
+      windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000,
+      focus: (worktree) => focusOn(worktree, store.current.repositories, (repository, candidate) => provider.pullRequestFor(repository, candidate)),
+      home: os.homedir()
+    }
   )
 
   // One search per cycle, independent of worktree count. Feeds the header text,
