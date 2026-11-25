@@ -133,15 +133,24 @@ export class FsWorktreeScanner implements WorktreeScanner {
 
     const head = await readFile(path.join(gitDir, 'HEAD'))
 
+    const claudeSessions = await this.readSessions(gitDir)
     return {
       absolutePath: directory,
       folderPath: path.relative(worktreesRoot, directory),
       isMain: false,
-      claudeSessions: await this.readSessions(gitDir),
+      claudeSessions,
       metadataPath: gitDir,
       lastKnownPullRequest: await readLastKnownPullRequest(gitDir),
+      lastTouchedAt: await this.lastWriteAt(claudeSessions),
       ...(head ? parseHead(head) : {})
     }
+  }
+
+  private async lastWriteAt(sessions: readonly ClaudeSession[]): Promise<number | undefined> {
+    if (!this.verifier || sessions.length === 0) {
+      return undefined
+    }
+    return this.verifier.lastWriteAt(sessions.map((session) => session.id))
   }
 
   /** Reads the current sidecar, falling back to the legacy single-id filename. */

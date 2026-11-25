@@ -97,6 +97,45 @@ describe('passesFilter', () => {
   })
 })
 
+describe('catching up', () => {
+  const NOW = Date.UTC(2026, 10, 26, 9, 30)
+  const context = { now: NOW, recentMs: 18 * 3_600_000 }
+  const CATCH_UP: WorktreeFilter = { kind: 'catch-up' }
+
+  describe('a worktree touched within the window', () => {
+    it('passes', () => {
+      assert.equal(passesFilter(CATCH_UP, worktree({ lastTouchedAt: NOW - 3_600_000 }), undefined, context), true)
+    })
+  })
+
+  describe('a worktree touched before the window, or never', () => {
+    it('is hidden', () => {
+      assert.equal(passesFilter(CATCH_UP, worktree({ lastTouchedAt: NOW - 30 * 3_600_000 }), undefined, context), false)
+      assert.equal(passesFilter(CATCH_UP, worktree(), undefined, context), false)
+    })
+  })
+
+  describe('the main checkout', () => {
+    it('is hidden, since it is not something you were doing', () => {
+      assert.equal(passesFilter(CATCH_UP, worktree({ isMain: true, lastTouchedAt: NOW }), undefined, context), false)
+    })
+  })
+
+  describe('a repository with nothing recent', () => {
+    it('is hidden', () => {
+      assert.equal(showsRepository(CATCH_UP, repository('quiet', [worktree({ lastTouchedAt: NOW - 40 * 3_600_000 })]), context), false)
+      assert.equal(showsRepository(CATCH_UP, repository('busy', [worktree({ lastTouchedAt: NOW - 3_600_000 })]), context), true)
+    })
+  })
+
+  describe('the view title', () => {
+    it('says how far back it reaches', () => {
+      assert.equal(filterDescription(CATCH_UP, context), 'catching up · last 18h')
+      assert.deepEqual(parseFilter({ kind: 'catch-up' }), CATCH_UP)
+    })
+  })
+})
+
 describe('showsRepository', () => {
   const untouched = repository('cache-proxy', [worktree({ claudeSessions: [{ id: OTHER }] })])
   const touched = repository('widget-service', [worktree({ claudeSessions: [{ id: SESSION }] })])

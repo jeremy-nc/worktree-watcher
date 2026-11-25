@@ -94,7 +94,9 @@ describe('FsWorktreeScanner', () => {
     const verifier = {
       resumable: async (sessions: readonly { id: string }[]) =>
         sessions.filter((session) => session.id !== 'a88704ad-2961-4b2a-9220-26ee816b5e95'),
-      transcriptDirectory: (worktreePath: string) => `/transcripts${worktreePath}`
+      transcriptDirectory: (worktreePath: string) => `/transcripts${worktreePath}`,
+      lastWriteAt: async (ids: readonly string[]) =>
+        ids.includes('3f19c204-8d51-4e2a-91bb-77c0e4a1b9de') ? Date.UTC(2026, 8, 13, 22, 14, 2) : undefined
     }
     scan = await new FsWorktreeScanner(verifier as never).scan({ rootPath: root, maxDepth: 4 })
   })
@@ -156,6 +158,14 @@ describe('FsWorktreeScanner', () => {
     assert.equal(worktree.lastKnownPullRequest?.number, 469)
     assert.equal(worktree.lastKnownPullRequest?.threads?.length, 2)
     assert.equal(find(scan, 'report-service', 'spike').lastKnownPullRequest, undefined)
+  })
+
+  it('records when a worktree was last touched, from its sessions, and nothing when unknown', () => {
+    assert.equal(
+      find(scan, 'widget-service', 'chore/dependabot-config-compliance').lastTouchedAt,
+      Date.UTC(2026, 8, 13, 22, 14, 2)
+    )
+    assert.equal(find(scan, 'report-service', 'spike').lastTouchedAt, undefined)
   })
 
   it('still reads the legacy single-id sidecar filename', () => {

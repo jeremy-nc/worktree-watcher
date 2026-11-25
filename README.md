@@ -96,6 +96,21 @@ VS Code's title bar cannot change a button's icon, so the open and filled states
 are two commands with the same handler, swapped by the `worktreeWatcher.filter`
 context key.
 
+### Catching up
+
+Every row ends with when its session last wrote to its transcript: `2h ago`,
+`yesterday 4:41 pm`, `Mon 6:02 pm`, `24 Nov`. The `$(history)` button beside the
+filter turns on **Catch Up**: worktrees touched within
+`worktreeWatcher.catchUp.hours` (default 18), newest first, repositories ordered
+by their newest worktree, main checkouts and untouched repositories hidden. It
+is one button rather than a sort and a filter because it answers one question,
+"what was I doing", and the view title says *catching up · last 18h* while it
+is on. It is one of the filter kinds, so the filter pick lists it too and the
+two are mutually exclusive.
+
+The time is the newest write to any of the worktree's session transcripts, read
+with one `stat` per session during the scan.
+
 ## Bot review comments
 
 Bots comment on a pull request before any person reads it. Each worktree row
@@ -1222,12 +1237,13 @@ absolute path to your other machines.
 `<repo>.worktrees/` container — one window holding every worktree for that repo —
 and **Clean Up Idle Worktrees…**.
 
-**Worktree rows** keep their inline icons for the two actions worth a single
-click: **Open Claude Session**, and **Trigger Deploy** when TeamCity is on.
+**Worktree rows** keep their inline icons for the actions worth a single click:
+**Open Claude Session**, **Open Pull Request** when there is one, **Address Bot
+Comments** on a draft with any, and **Trigger Deploy** when TeamCity is on.
 Everything else is one right-click away — **Open in New Window**, **Add Folder to
-Workspace**, **Reveal in Finder**, **Copy Path**, **Open Pull Request**, **Open
-Build in TeamCity**, **Resume Claude Session in Terminal**, **Copy Claude Session
-ID**, and **Remove Worktree…**.
+Workspace**, **Reveal in Finder**, **Copy Path**, **Open Build in TeamCity**,
+**Resume Claude Session in Terminal**, **Copy Claude Session ID**, and **Remove
+Worktree…**.
 
 Opening a worktree in a new window is deliberately *not* inline. Rows already
 carry a lot — branch, PR, review, build, activity — and an icon earns its place

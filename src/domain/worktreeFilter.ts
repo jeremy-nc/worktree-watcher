@@ -10,8 +10,16 @@ export type WorktreeFilter =
   | { readonly kind: 'all' }
   | { readonly kind: 'open-pull-requests' }
   | { readonly kind: 'session'; readonly sessionId: string; readonly title?: string }
+  /** What was worked on recently, newest first, for catching up. */
+  | { readonly kind: 'catch-up' }
 
 export const SHOW_ALL: WorktreeFilter = { kind: 'all' }
+
+/** What the catch-up filter needs to know: the time now, and how far back counts as recent. */
+export interface FilterContext {
+  readonly now: number
+  readonly recentMs: number
+}
 
 /**
  * Whether a worktree row passes the filter.
@@ -26,7 +34,8 @@ export const SHOW_ALL: WorktreeFilter = { kind: 'all' }
 export function passesFilter(
   filter: WorktreeFilter,
   worktree: Worktree,
-  pullRequest: PullRequest | undefined
+  pullRequest: PullRequest | undefined,
+  context?: FilterContext
 ): boolean {
   switch (filter.kind) {
     case 'all':
@@ -35,6 +44,13 @@ export function passesFilter(
       return worktree.isMain || pullRequest?.state === 'open'
     case 'session':
       return worktree.claudeSessions.some((session) => session.id === filter.sessionId)
+    case 'catch-up':
+      return (
+        !worktree.isMain &&
+        worktree.lastTouchedAt !== undefined &&
+        context !== undefined &&
+        context.now - worktree.lastTouchedAt <= context.recentMs
+      )
   }
 }
 
@@ -45,15 +61,19 @@ export function passesFilter(
  * stays. The session filter answers where a session worked, so repositories it
  * never touched would be noise.
  */
-export function showsRepository(filter: WorktreeFilter, repository: Repository): boolean {
-  return (
-    filter.kind !== 'session' ||
-    repository.worktrees.some((worktree) => passesFilter(filter, worktree, undefined))
-  )
+export function showsRepository(
+  filter: WorktreeFilter,
+  repository: Repository,
+  context?: FilterContext
+): boolean {
+  if (filter.kind !== 'session' && filter.kind !== 'catch-up') {
+    return true
+  }
+  return repository.worktrees.some((worktree) => passesFilter(filter, worktree, undefined, context))
 }
 
 /** The view's title text while a filter is on; nothing when it is not. */
-export function filterDescription(filter: WorktreeFilter): string | undefined {
+export function filterDescription(filter: WorktreeFilter, context?: FilterContext): string | undefined {
   switch (filter.kind) {
     case 'all':
       return undefined
@@ -61,6 +81,8 @@ export function filterDescription(filter: WorktreeFilter): string | undefined {
       return 'open pull requests'
     case 'session':
       return `session: ${filter.title ?? filter.sessionId.slice(0, 8)}`
+    case 'catch-up':
+      return context ? `catching up · last ${Math.round(context.recentMs / 3_600_000)}h` : 'catching up'
   }
 }
 
@@ -78,6 +100,9 @@ export function parseFilter(stored: unknown): WorktreeFilter {
   const candidate = stored as Partial<{ kind: string; sessionId: string; title: string }>
   if (candidate.kind === 'open-pull-requests') {
     return { kind: 'open-pull-requests' }
+  }
+  if (candidate.kind === 'catch-up') {
+    return { kind: 'catch-up' }
   }
   if (candidate.kind === 'session' && typeof candidate.sessionId === 'string') {
     return {

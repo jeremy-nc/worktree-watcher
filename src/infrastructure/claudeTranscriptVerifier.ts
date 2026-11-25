@@ -49,6 +49,24 @@ export class ClaudeTranscriptVerifier implements SessionVerifier {
     return resumable.filter((session): session is ClaudeSession => session !== undefined)
   }
 
+  async lastWriteAt(sessionIds: readonly string[]): Promise<number | undefined> {
+    const times = await Promise.all(
+      sessionIds.map(async (id) => {
+        const file = await this.index.locate(id)
+        if (!file) {
+          return undefined
+        }
+        try {
+          return (await fs.stat(file)).mtimeMs
+        } catch {
+          return undefined
+        }
+      })
+    )
+    const known = times.filter((time): time is number => time !== undefined)
+    return known.length > 0 ? Math.max(...known) : undefined
+  }
+
   /**
    * The title Claude Code shows for this session — also its editor tab label.
    * Undefined if the transcript is unreadable or the session has no title yet.

@@ -121,6 +121,11 @@ export class VscodeSettings implements Settings {
     return Math.max(0, this.read<number>('sessionTitleLength', DEFAULT_SESSION_TITLE_LENGTH))
   }
 
+  /** How far back "recent" reaches when catching up, in hours. */
+  get catchUpHours(): number {
+    return Math.max(1, this.read<number>('catchUp.hours', 18))
+  }
+
   get staleDays(): number {
     return Math.max(1, this.read<number>('cleanUp.staleDays', DEFAULT_STALE_DAYS))
   }

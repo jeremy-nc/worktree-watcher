@@ -4,7 +4,10 @@ import * as vscode from 'vscode'
 import { SessionTitleReader } from '../application/ports'
 import { State, WorktreeStore } from '../application/worktreeStore'
 import {
+  compareByLastTouched,
+  compareRepositoriesByLastTouched,
   compareWorktrees,
+  describeWhen,
   repositoryDescription,
   tildify,
   worktreeDescription,
@@ -23,7 +26,7 @@ import {
   pullRequestSummary,
   reviewSummary
 } from '../domain/pullRequest'
-import { passesFilter, showsRepository, WorktreeFilter } from '../domain/worktreeFilter'
+import { FilterContext, passesFilter, showsRepository, WorktreeFilter } from '../domain/worktreeFilter'
 
 /** Looks up what a session is doing, if the feature is on. */
 export interface ActivityLookup {
@@ -72,6 +75,7 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     private readonly builds: BuildLookup,
     private readonly sessionTitleLength: () => number,
     private readonly filter: () => WorktreeFilter,
+    private readonly filterContext: () => FilterContext,
     private readonly extraBotLogins: () => readonly string[]
   ) {
     this.store.onDidChange((state: State) => {
@@ -110,18 +114,24 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
   }
 
   getChildren(node?: Node): Node[] {
+    const filter = this.filter()
+    const context = this.filterContext()
+    const catchingUp = filter.kind === 'catch-up'
     if (!node) {
-      return this.store.current.repositories
-        .filter((repository) => showsRepository(this.filter(), repository))
-        .map((repository) => ({ kind: 'repository', repository }))
+      const repositories = this.store.current.repositories.filter((repository) =>
+        showsRepository(filter, repository, context)
+      )
+      return (catchingUp ? [...repositories].sort(compareRepositoriesByLastTouched) : repositories).map(
+        (repository) => ({ kind: 'repository', repository })
+      )
     }
     if (node.kind === 'repository') {
       const { repository } = node
       return repository.worktrees
         .filter((worktree) =>
-          passesFilter(this.filter(), worktree, this.pullRequestFor(repository, worktree))
+          passesFilter(filter, worktree, this.pullRequestFor(repository, worktree), context)
         )
-        .sort(compareWorktrees)
+        .sort(catchingUp ? compareByLastTouched : compareWorktrees)
         .map((worktree) => ({ kind: 'worktree', repository, worktree }))
     }
     return []
@@ -294,7 +304,8 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
       pullRequest && reviewSummary(pullRequest),
       pullRequest && botThreadsSummary(pullRequest, this.extraBotLogins()),
       branchBuilds && buildSummary(branchBuilds),
-      activity?.label
+      activity?.label,
+      worktree.lastTouchedAt !== undefined && describeWhen(worktree.lastTouchedAt, Date.now())
     ]
       .filter(Boolean)
       .join('  ·  ')

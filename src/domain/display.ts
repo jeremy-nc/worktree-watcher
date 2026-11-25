@@ -94,3 +94,63 @@ export function tildify(absolutePath: string, homePath: string): string {
   }
   return absolutePath
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const HOUR_MS = 60 * 60 * 1000
+
+/**
+ * When something last happened, as a person says it: `2h ago` within the day,
+ * `yesterday 4:41 pm`, a weekday within the week, a date beyond it.
+ */
+export function describeWhen(at: number, now: number): string {
+  const then = new Date(at)
+  const days = calendarDaysBetween(then, new Date(now))
+  const elapsed = now - at
+  // "Ago" only within the same day: seen the next morning, "yesterday 4:41 pm"
+  // places it and "17h ago" does not.
+  if (days <= 0) {
+    if (elapsed < 60_000) {
+      return 'just now'
+    }
+    if (elapsed < HOUR_MS) {
+      return `${Math.round(elapsed / 60_000)}m ago`
+    }
+    return `${Math.round(elapsed / HOUR_MS)}h ago`
+  }
+  if (days === 1) {
+    return `yesterday ${formatTime(then)}`
+  }
+  if (days < 7) {
+    return `${WEEKDAYS[then.getDay()]} ${formatTime(then)}`
+  }
+  return `${then.getDate()} ${MONTHS[then.getMonth()]}`
+}
+
+function calendarDaysBetween(earlier: Date, later: Date): number {
+  const start = (date: Date): number => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  return Math.round((start(later) - start(earlier)) / (24 * HOUR_MS))
+}
+
+function formatTime(date: Date): string {
+  const hours = date.getHours()
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${hours % 12 || 12}:${minutes} ${hours < 12 ? 'am' : 'pm'}`
+}
+
+/** Most recently touched first; never touched last; ties by label. */
+export function compareByLastTouched(a: Worktree, b: Worktree): number {
+  return (b.lastTouchedAt ?? 0) - (a.lastTouchedAt ?? 0) || compareWorktrees(a, b)
+}
+
+export function repositoryLastTouched(repository: Repository): number | undefined {
+  const times = repository.worktrees
+    .map((worktree) => worktree.lastTouchedAt)
+    .filter((time): time is number => time !== undefined)
+  return times.length > 0 ? Math.max(...times) : undefined
+}
+
+/** Repositories with the most recently touched worktree first. */
+export function compareRepositoriesByLastTouched(a: Repository, b: Repository): number {
+  return (repositoryLastTouched(b) ?? 0) - (repositoryLastTouched(a) ?? 0) || compareRepositories(a, b)
+}

@@ -39,6 +39,8 @@ export interface Worktree {
   readonly metadataPath?: string
   /** What the last poll left in that directory about the branch's pull request. */
   readonly lastKnownPullRequest?: PullRequest
+  /** Epoch ms of the newest write to any of its sessions' transcripts. */
+  readonly lastTouchedAt?: number
 }
 
 export interface ClaudeSession {

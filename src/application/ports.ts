@@ -73,6 +73,9 @@ export interface SessionVerifier {
 
   /** Directory whose contents determine which sessions exist for this worktree. */
   transcriptDirectory(worktreePath: string): string
+
+  /** When any of these sessions' transcripts was last written, as epoch ms. */
+  lastWriteAt(sessionIds: readonly string[]): Promise<number | undefined>
 }
 
 /** Reads the titles Claude Code displays for sessions. */

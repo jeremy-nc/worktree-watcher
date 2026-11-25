@@ -6,7 +6,10 @@ import {
   repositoryDescription,
   tildify,
   worktreeDescription,
-  worktreeLabel
+  worktreeLabel,
+  compareByLastTouched,
+  compareRepositoriesByLastTouched,
+  describeWhen
 } from '../domain/display'
 import {
   hasRealWorktrees,
@@ -173,5 +176,41 @@ describe('parseSessions', () => {
 
   it('drops lines that are not session ids', () => {
     assert.deepEqual(parseSessions('not-a-uuid\n\n# comment\n'), [])
+  })
+})
+
+describe('describeWhen', () => {
+  const now = new Date(2026, 10, 26, 9, 30).getTime()
+
+  it('says how long ago within the same day', () => {
+    assert.equal(describeWhen(now - 20_000, now), 'just now')
+    assert.equal(describeWhen(now - 12 * 60_000, now), '12m ago')
+    assert.equal(describeWhen(now - 2 * 3_600_000, now), '2h ago')
+  })
+
+  it('names yesterday with the time of day', () => {
+    assert.equal(describeWhen(new Date(2026, 10, 25, 16, 41).getTime(), now), 'yesterday 4:41 pm')
+  })
+
+  it('names the weekday within the week, and the date beyond it', () => {
+    assert.equal(describeWhen(new Date(2026, 10, 23, 18, 2).getTime(), now), 'Mon 6:02 pm')
+    assert.equal(describeWhen(new Date(2026, 10, 12, 10, 0).getTime(), now), '12 Nov')
+  })
+})
+
+describe('compareByLastTouched', () => {
+  it('puts the most recently touched first and the never touched last', () => {
+    const older = worktree({ branch: 'a', lastTouchedAt: 1_000 })
+    const newer = worktree({ branch: 'b', lastTouchedAt: 2_000 })
+    const never = worktree({ branch: 'c' })
+    assert.deepEqual([never, older, newer].sort(compareByLastTouched).map((w) => w.branch), ['b', 'a', 'c'])
+  })
+})
+
+describe('compareRepositoriesByLastTouched', () => {
+  it('orders repositories by their newest worktree', () => {
+    const quiet = { name: 'quiet', worktreesPath: '/q', worktrees: [worktree({ lastTouchedAt: 1_000 })] }
+    const busy = { name: 'busy', worktreesPath: '/b', worktrees: [worktree({ lastTouchedAt: 500 }), worktree({ lastTouchedAt: 9_000 })] }
+    assert.deepEqual([quiet, busy].sort(compareRepositoriesByLastTouched).map((r) => r.name), ['busy', 'quiet'])
   })
 })

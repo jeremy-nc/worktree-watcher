@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.46.0",
+  "version": "0.47.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -123,6 +123,18 @@
         "icon": "$(git-pull-request-go-to-changes)"
       },
       {
+        "command": "worktreeWatcher.catchUp",
+        "title": "Catch Up: Recent Worktrees",
+        "category": "Worktrees",
+        "icon": "$(history)"
+      },
+      {
+        "command": "worktreeWatcher.catchUpOff",
+        "title": "Stop Catching Up: Show All Worktrees",
+        "category": "Worktrees",
+        "icon": "$(list-flat)"
+      },
+      {
         "command": "worktreeWatcher.chooseFilter",
         "title": "Filter Worktrees…",
         "category": "Worktrees",
@@ -215,6 +227,10 @@
         {
           "command": "worktreeWatcher.showSessionWorktrees",
           "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.catchUpOff",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -224,27 +240,42 @@
           "group": "navigation@0"
         },
         {
+          "command": "worktreeWatcher.catchUp",
+          "when": "view == worktreeWatcher.tree && worktreeWatcher.filter != 'catch-up'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "worktreeWatcher.catchUpOff",
+          "when": "view == worktreeWatcher.tree && worktreeWatcher.filter == 'catch-up'",
+          "group": "navigation@1"
+        },
+        {
           "command": "worktreeWatcher.chooseFilter",
           "when": "view == worktreeWatcher.tree && worktreeWatcher.filter == 'all'",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "worktreeWatcher.chooseFilterActive",
           "when": "view == worktreeWatcher.tree && worktreeWatcher.filter != 'all'",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "worktreeWatcher.refresh",
           "when": "view == worktreeWatcher.tree",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "worktreeWatcher.openSettings",
           "when": "view == worktreeWatcher.tree",
-          "group": "navigation@3"
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
+        {
+          "command": "worktreeWatcher.openPullRequest",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr/",
+          "group": "inline@2"
+        },
         {
           "command": "worktreeWatcher.addressBotComments",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.bots/",
@@ -372,6 +403,12 @@
           "default": 28,
           "minimum": 0,
           "markdownDescription": "Characters of the Claude session title shown before the branch name on a worktree row, ending in `…` when cut. `0` hides the title."
+        },
+        "worktreeWatcher.catchUp.hours": {
+          "type": "number",
+          "default": 18,
+          "minimum": 1,
+          "markdownDescription": "How far back **Catch Up** reaches: worktrees whose Claude session wrote to its transcript within this many hours are shown, newest first; everything else, main checkouts included, is hidden until you stop catching up."
         },
         "worktreeWatcher.github.enabled": {
           "type": "boolean",

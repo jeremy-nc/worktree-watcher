@@ -63,6 +63,7 @@ import { FsWorktreeScanner } from './infrastructure/fsWorktreeScanner'
 import { OutputLogger } from './infrastructure/outputLogger'
 import { tildify, worktreeLabel } from './domain/display'
 import {
+  FilterContext,
   filterDescription,
   parseFilter,
   sessionsAcross,
@@ -191,6 +192,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Per window: one window can watch open pull requests while another shows everything.
   let filter = parseFilter(context.workspaceState.get(FILTER_KEY))
+  const filterContext = (): FilterContext => ({
+    now: Date.now(),
+    recentMs: settings.catchUpHours * 60 * 60 * 1000
+  })
   const provider = new WorktreeTreeProvider(
     store,
     transcripts,
@@ -199,6 +204,7 @@ export function activate(context: vscode.ExtensionContext): void {
     builds,
     () => settings.sessionTitleLength,
     () => filter,
+    filterContext,
     () => settings.extraBotLogins
   )
 
@@ -222,7 +228,7 @@ export function activate(context: vscode.ExtensionContext): void {
     void context.workspaceState.update(FILTER_KEY, next)
     // The title-bar icon fills in while any filter is on; the kind is all it needs.
     void vscode.commands.executeCommand('setContext', FILTER_KEY, next.kind)
-    tree.description = filterDescription(next)
+    tree.description = filterDescription(next, filterContext())
     provider.refresh()
   }
   applyFilter(filter)
@@ -359,6 +365,8 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.env.openExternal(vscode.Uri.parse(found.builds[0].webUrl))
       }
     }),
+    vscode.commands.registerCommand('worktreeWatcher.catchUp', () => applyFilter({ kind: 'catch-up' })),
+    vscode.commands.registerCommand('worktreeWatcher.catchUpOff', () => applyFilter(SHOW_ALL)),
     vscode.commands.registerCommand('worktreeWatcher.chooseFilter', chooseFilter),
     vscode.commands.registerCommand('worktreeWatcher.chooseFilterActive', chooseFilter),
     vscode.commands.registerCommand('worktreeWatcher.showSessionWorktrees', async (node?: Node) => {
@@ -506,6 +514,12 @@ async function pickFilter(
       { label: '$(list-flat) All worktrees', description: mark('all'), filterKind: 'all' as const },
       { label: '$(git-pull-request) Open pull requests', description: mark('open-pull-requests'), filterKind: 'open-pull-requests' as const },
       {
+        label: '$(history) Catch up',
+        description: mark('catch-up'),
+        detail: 'Worktrees touched recently, newest first, main checkouts hidden',
+        filterKind: 'catch-up' as const
+      },
+      {
         label: '$(comment-discussion) Session…',
         description: current.kind === 'session' ? filterDescription(current) : undefined,
         detail: 'Only the worktrees one Claude session started in or created, across repositories',
@@ -518,7 +532,7 @@ async function pickFilter(
     return undefined
   }
   if (choice.filterKind !== 'session') {
-    return choice.filterKind === 'all' ? SHOW_ALL : { kind: 'open-pull-requests' }
+    return choice.filterKind === 'all' ? SHOW_ALL : { kind: choice.filterKind }
   }
 
   const sessions = deps.sessions()
