@@ -135,7 +135,7 @@ export function digestPrompt(digest: SessionDigest): string {
     'Speak as yourself ("I") to them ("you"), like a capable assistant handing over at the start of the day: warm, direct, no filler and no greeting.',
     'Two short paragraphs of plain language, two sentences each at most.',
     'First paragraph: where the work got to, what is done and what is not.',
-    `Second paragraph: one line starting with "${NEXT_STEP}" giving the single thing you need from them to move the work on: a decision with its options named, a message to send, something to run, or simply the go-ahead for you to carry on. End by saying what you will do once you have it.`,
+    `Second paragraph: one line starting with "${NEXT_STEP}" giving the single thing you need from them to move the work on: a decision with its options named, a message to send, or simply the go-ahead for you to carry on. Anything you could run yourself, such as a build or a command, you offer to do rather than ask them to do by hand. Close with what you will do once you have their answer.`,
     'Refer to pull requests by number and branches by their ticket, not by full branch name. Never put explanations in brackets, describe what a command, build or tool does, or say who did something before; they know their own work.',
     'Give the time of day where it helps, using the times below.',
     '',
