@@ -30,16 +30,15 @@ export function isActionable(pending: Partial<PendingSession>): boolean {
 }
 
 /**
- * True when the target is one of the open folders, or sits inside one.
+ * True when the target is one of the open folders, exactly.
  *
- * The separator in the prefix check matters: without it
- * `…/chore/thing` would match a sibling `…/chore/thing-two`.
+ * Not a folder that merely contains it: Claude Code lists a window's sessions
+ * from that window's own folder, so a session that ran in a subfolder cannot
+ * be opened from the parent. A request for it has to reach a window on the
+ * subfolder itself.
  */
 export function isFolderOpen(target: string, folders: readonly string[]): boolean {
-  return folders.some(
-    (folder) =>
-      folder === target || target.startsWith(`${folder}/`) || target.startsWith(`${folder}\\`)
-  )
+  return folders.includes(target)
 }
 
 /** A pending request belongs to this window if the folder matches and it is fresh. */

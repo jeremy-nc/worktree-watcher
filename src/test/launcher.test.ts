@@ -10,8 +10,8 @@ describe('isFolderOpen', () => {
     assert.equal(isFolderOpen(WORKTREE, [WORKTREE]), true)
   })
 
-  it('matches a folder that contains the target', () => {
-    assert.equal(isFolderOpen(WORKTREE, ['/Users/x/Code/repo.worktrees']), true)
+  it('does not match a folder that merely contains the target, which Claude Code cannot open it from', () => {
+    assert.equal(isFolderOpen(WORKTREE, ['/Users/x/Code/repo.worktrees']), false)
   })
 
   it('does not match an unrelated folder', () => {

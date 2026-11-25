@@ -1130,6 +1130,12 @@ that reliable:
 Requests expire after two minutes so a window opened much later never fires a stale
 session — see `domain/handoff.ts`.
 
+"Open in this window" means the session's folder is one of this window's
+folders, exactly. A window on a parent folder does not count: Claude Code lists
+a window's sessions from that window's own folder, so a session that ran in a
+subfolder cannot be opened from the parent, and the request is handed to a
+window on the subfolder instead.
+
 Known limitation: if the worktree is already open in a *different* window,
 `vscode.openFolder` opens a second window on it. The extension API cannot focus
 another existing window; only the `code <path>` CLI can.
