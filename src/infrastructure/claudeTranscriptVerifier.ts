@@ -49,6 +49,19 @@ export class ClaudeTranscriptVerifier implements SessionVerifier {
     return resumable.filter((session): session is ClaudeSession => session !== undefined)
   }
 
+  async transcript(sessionId: string): Promise<{ text: string; bytes: number } | undefined> {
+    const file = await this.index.locate(sessionId)
+    if (!file) {
+      return undefined
+    }
+    try {
+      const text = await fs.readFile(file, 'utf8')
+      return { text, bytes: Buffer.byteLength(text, 'utf8') }
+    } catch {
+      return undefined
+    }
+  }
+
   async lastWriteAt(sessionIds: readonly string[]): Promise<number | undefined> {
     const times = await Promise.all(
       sessionIds.map(async (id) => {

@@ -10,6 +10,10 @@ import { WorktreeStore } from './application/worktreeStore'
 import { ClaudeSession, Repository, WORKTREES_SUFFIX } from './domain/model'
 import { addressBotCommentsPrompt, BranchRef, PullRequest } from './domain/pullRequest'
 import { PullRequestSidecars } from './application/pullRequestSidecars'
+import { SessionSummaries } from './application/sessionSummaries'
+import { summaryFooter } from './domain/sessionDigest'
+import { ClaudePrintSummariser } from './infrastructure/claudePrintSummariser'
+import { FsSummaryStore } from './infrastructure/fsSummaryStore'
 import { FsPullRequestSidecarWriter } from './infrastructure/fsPullRequestSidecarWriter'
 import { GhPullRequestSource } from './infrastructure/ghPullRequestSource'
 import { BuildStore } from './application/buildStore'
@@ -138,6 +142,15 @@ export function activate(context: vscode.ExtensionContext): void {
   )
   store.onDidChange((state) => sidecars.setWorktrees(state.repositories))
   pullRequests.onDidChange((state) => void sidecars.record(state))
+
+  // A hand-off note per worktree, written by a headless claude -p from a digest
+  // of the session's transcript and kept beside the other per-worktree files.
+  const summaries = new SessionSummaries(
+    transcripts,
+    new ClaudePrintSummariser(() => settings.summaryModel, logger),
+    new FsSummaryStore(),
+    { windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000 }
+  )
 
   // One search per cycle, independent of worktree count. Feeds the header text,
   // and the checkout list reads straight off it rather than searching again.
@@ -421,6 +434,25 @@ export function activate(context: vscode.ExtensionContext): void {
         await launcher.open(session.id, node.worktree.absolutePath)
       }
     }),
+    vscode.commands.registerCommand('worktreeWatcher.summariseSession', async (node?: Node) => {
+      if (node?.kind !== 'worktree') {
+        return
+      }
+      await showSummary(node, false, {
+        summaries,
+        title: async () => {
+          const latest = node.worktree.claudeSessions[0]
+          return (latest && (await transcripts.title(latest.id))) ?? worktreeLabel(node.worktree)
+        },
+        pullRequest: () => provider.pullRequestFor(node.repository, node.worktree),
+        openSession: async () => {
+          const session = await chooseSession(node, 'Open which Claude session?', transcripts)
+          if (session) {
+            await launcher.open(session.id, node.worktree.absolutePath)
+          }
+        }
+      })
+    }),
     vscode.commands.registerCommand('worktreeWatcher.addressBotComments', async (node?: Node) => {
       if (node?.kind !== 'worktree') {
         return
@@ -554,6 +586,56 @@ async function pickFilter(
     return undefined
   }
   return { kind: 'session', sessionId: picked.session.id, title: titles.get(picked.session.id) }
+}
+
+/**
+ * Summarises the worktree's latest session and shows the note in a dialog,
+ * with the two things you do next from it. Refresh ignores the cache.
+ */
+async function showSummary(
+  node: Extract<Node, { kind: 'worktree' }>,
+  force: boolean,
+  deps: {
+    summaries: SessionSummaries
+    title: () => Promise<string>
+    pullRequest: () => PullRequest | undefined
+    openSession: () => Promise<void>
+  }
+): Promise<void> {
+  const label = worktreeLabel(node.worktree)
+  let outcome
+  try {
+    outcome = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Summarising ${label}…` },
+      () => deps.summaries.summarise(node.worktree, force)
+    )
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not summarise ${label}: ${describeError(error)}`)
+    return
+  }
+  if (outcome.kind === 'no-session') {
+    void vscode.window.showInformationMessage(`${label} has no Claude session recorded.`)
+    return
+  }
+  if (outcome.kind === 'no-transcript') {
+    void vscode.window.showInformationMessage(`The transcript for ${label}'s session could not be found.`)
+    return
+  }
+
+  const pullRequest = deps.pullRequest()
+  const actions = ['Open Session', ...(pullRequest ? ['Open Pull Request'] : []), 'Refresh']
+  const choice = await vscode.window.showInformationMessage(
+    await deps.title(),
+    { modal: true, detail: `${outcome.record.summary}\n\n${summaryFooter(outcome.record, Date.now())}${outcome.kind === 'cached' ? ' · unchanged since' : ''}` },
+    ...actions
+  )
+  if (choice === 'Open Session') {
+    await deps.openSession()
+  } else if (choice === 'Open Pull Request' && pullRequest) {
+    void vscode.env.openExternal(vscode.Uri.parse(pullRequest.url))
+  } else if (choice === 'Refresh') {
+    await showSummary(node, true, deps)
+  }
 }
 
 /**

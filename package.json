@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -86,6 +86,12 @@
         "title": "Open Claude Session",
         "category": "Worktrees",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "worktreeWatcher.summariseSession",
+        "title": "Summarise Claude Session",
+        "category": "Worktrees",
+        "icon": "$(book)"
       },
       {
         "command": "worktreeWatcher.copySessionId",
@@ -231,6 +237,10 @@
         {
           "command": "worktreeWatcher.catchUpOff",
           "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.summariseSession",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -300,6 +310,11 @@
           "command": "worktreeWatcher.openClaudeSession",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree\\.claude/",
           "group": "inline@0"
+        },
+        {
+          "command": "worktreeWatcher.summariseSession",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree\\.claude/",
+          "group": "inline@1"
         },
         {
           "command": "worktreeWatcher.openInNewWindow",
@@ -375,6 +390,11 @@
           "command": "worktreeWatcher.triggerDeploy",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree(\\.|$)/ && config.worktreeWatcher.teamCity.enabled",
           "group": "4_github@3"
+        },
+        {
+          "command": "worktreeWatcher.summariseSession",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree\\.claude/",
+          "group": "3_claude@1"
         }
       ]
     },
@@ -409,6 +429,11 @@
           "default": 18,
           "minimum": 1,
           "markdownDescription": "How far back **Catch Up** reaches: worktrees whose Claude session wrote to its transcript within this many hours are shown, newest first; everything else, main checkouts included, is hidden until you stop catching up."
+        },
+        "worktreeWatcher.summaries.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model passed to `claude -p` when writing a session summary (`--model`). Empty uses the CLI's default."
         },
         "worktreeWatcher.github.enabled": {
           "type": "boolean",

@@ -111,6 +111,36 @@ two are mutually exclusive.
 The time is the newest write to any of the worktree's session transcripts, read
 with one `stat` per session during the scan.
 
+### Summarise
+
+Rows with a session have a `$(book)` action that shows a short note on where
+the session got to, in plain language, with the ask first:
+
+```
+Needs you: A or B? A points the delivery alert at the trigger subscription's
+backlog; B merges as is. Claude recommends A.
+
+Harry reviewed the dead-letter alert change at 4:12 pm and Claude has a reply
+drafted for you to send. Nothing has been pushed since; once you choose,
+Claude makes the change and pushes.
+
+Written 2m ago · covers to yesterday 4:41 pm        [Open Session] [Open PR] [Refresh]
+```
+
+It is written by a headless `claude -p` (`--no-session-persistence`, no tools,
+`worktreeWatcher.summaries.model` to pick the model) from a **digest** of the
+transcript, never the transcript itself: your own prompts in the period with
+their times, the commands worth noting (pushes, pull requests, tests, detekt),
+files edited, what Claude last said, and whether a question is open. A day's
+transcript runs to megabytes; the digest is a few kilobytes. The period is
+twice `catchUp.hours`, widened to the last few prompts on a quiet day.
+
+The note is kept in `worktree-watcher/summary.md` with when it was written,
+what it covers and the transcript length it was written from, so asking again
+costs nothing until the session has moved; **Refresh** ignores that. Git removes
+the file with the worktree. The summariser, the transcript reader and the store
+are ports, so a different model or a different runner is one adapter.
+
 ## Bot review comments
 
 Bots comment on a pull request before any person reads it. Each worktree row
