@@ -11,7 +11,8 @@ import { ClaudeSession, Repository, WORKTREES_SUFFIX } from './domain/model'
 import { addressBotCommentsPrompt, BranchRef, PullRequest } from './domain/pullRequest'
 import { PullRequestSidecars } from './application/pullRequestSidecars'
 import { SessionSummaries } from './application/sessionSummaries'
-import { summaryFooter } from './domain/sessionDigest'
+import { summaryFooter, SummaryRecord } from './domain/sessionDigest'
+import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
 import { ClaudePrintSummariser } from './infrastructure/claudePrintSummariser'
 import { FsSummaryStore } from './infrastructure/fsSummaryStore'
 import { FsPullRequestSidecarWriter } from './infrastructure/fsPullRequestSidecarWriter'
@@ -145,10 +146,11 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // A hand-off note per worktree, written by a headless claude -p from a digest
   // of the session's transcript and kept beside the other per-worktree files.
+  const summaryStore = new FsSummaryStore()
   const summaries = new SessionSummaries(
     transcripts,
     new ClaudePrintSummariser(() => settings.summaryModel, logger),
-    new FsSummaryStore(),
+    summaryStore,
     { windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000 }
   )
 
@@ -255,6 +257,22 @@ export function activate(context: vscode.ExtensionContext): void {
       applyFilter(next)
     }
   }
+
+  const openLatestSession = async (node: Node): Promise<void> => {
+    const session = await chooseSession(node, 'Open which Claude session?', transcripts)
+    if (session && node.kind === 'worktree') {
+      await launcher.open(session.id, node.worktree.absolutePath)
+    }
+  }
+  const summaryDeps = (node: Extract<Node, { kind: 'worktree' }>): Parameters<typeof showSummary>[2] => ({
+    summaries,
+    title: async () => {
+      const latest = node.worktree.claudeSessions[0]
+      return (latest && (await transcripts.title(latest.id))) ?? worktreeLabel(node.worktree)
+    },
+    pullRequest: () => provider.pullRequestFor(node.repository, node.worktree),
+    openSession: () => openLatestSession(node)
+  })
 
   // Scan and watch only while the view is on screen.
   let active = tree.visible ? activateAll() : undefined
@@ -435,24 +453,29 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.commands.registerCommand('worktreeWatcher.summariseSession', async (node?: Node) => {
-      if (node?.kind !== 'worktree') {
-        return
+      if (node?.kind === 'worktree') {
+        await showSummary(node, false, summaryDeps(node))
       }
-      await showSummary(node, false, {
-        summaries,
-        title: async () => {
-          const latest = node.worktree.claudeSessions[0]
-          return (latest && (await transcripts.title(latest.id))) ?? worktreeLabel(node.worktree)
-        },
-        pullRequest: () => provider.pullRequestFor(node.repository, node.worktree),
-        openSession: async () => {
-          const session = await chooseSession(node, 'Open which Claude session?', transcripts)
-          if (session) {
-            await launcher.open(session.id, node.worktree.absolutePath)
-          }
+    }),
+    vscode.commands.registerCommand('worktreeWatcher.whereWasI', () =>
+      whereWasI({
+        recent: () =>
+          recentWorktrees(store.current.repositories, {
+            now: Date.now(),
+            windowMs: settings.whereWasIDays * 24 * 60 * 60 * 1000
+          }),
+        titles: (ids) => transcripts.titles(ids),
+        summary: (item) => (item.worktree.metadataPath ? summaryStore.read(item.worktree.metadataPath) : Promise.resolve(undefined)),
+        summarise: (item) => summaries.summarise(item.worktree),
+        pullRequest: (item) => provider.pullRequestFor(item.repository, item.worktree),
+        extraBotLogins: () => settings.extraBotLogins,
+        openSession: (item) => openLatestSession({ kind: 'worktree', ...item }),
+        showSummary: (item) => {
+          const node: Node = { kind: 'worktree', repository: item.repository, worktree: item.worktree }
+          return showSummary(node, false, summaryDeps(node))
         }
       })
-    }),
+    ),
     vscode.commands.registerCommand('worktreeWatcher.addressBotComments', async (node?: Node) => {
       if (node?.kind !== 'worktree') {
         return
@@ -586,6 +609,123 @@ async function pickFilter(
     return undefined
   }
   return { kind: 'session', sessionId: picked.session.id, title: titles.get(picked.session.id) }
+}
+
+interface WhereWasIDeps {
+  recent: () => RecentWorktree[]
+  titles: (ids: readonly string[]) => Promise<Map<string, string>>
+  summary: (item: RecentWorktree) => Promise<SummaryRecord | undefined>
+  summarise: (item: RecentWorktree) => Promise<unknown>
+  pullRequest: (item: RecentWorktree) => PullRequest | undefined
+  extraBotLogins: () => readonly string[]
+  openSession: (item: RecentWorktree) => Promise<void>
+  showSummary: (item: RecentWorktree) => Promise<void>
+}
+
+type WhereItem = vscode.QuickPickItem & { item?: RecentWorktree }
+
+const SUMMARISE_ALL: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('book'), tooltip: 'Summarise the sessions that have no note yet' }
+const SHOW_NOTE: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('book'), tooltip: 'Show the note' }
+
+/**
+ * The morning list: sessions touched in the last days, newest first and split
+ * by day, each with its note's opening line or the facts the panel has.
+ * Enter opens the session; the row's book shows the note; the title's book
+ * writes the notes that are missing, with progress, and redraws.
+ */
+async function whereWasI(deps: WhereWasIDeps): Promise<void> {
+  const recent = deps.recent()
+  if (recent.length === 0) {
+    void vscode.window.showInformationMessage('No Claude session has touched a worktree recently.')
+    return
+  }
+  const titles = await deps.titles(recent.map((item) => item.worktree.claudeSessions[0].id))
+
+  const pick = vscode.window.createQuickPick<WhereItem>()
+  pick.title = 'Where was I'
+  pick.placeholder = 'Open a session, or show its note'
+  pick.matchOnDescription = true
+  pick.matchOnDetail = true
+  pick.buttons = [SUMMARISE_ALL]
+
+  const redraw = async (): Promise<void> => {
+    const now = Date.now()
+    const summaries = await Promise.all(recent.map((item) => deps.summary(item)))
+    const items: WhereItem[] = []
+    for (const group of groupByDay(recent, now)) {
+      items.push({ label: group.label, kind: vscode.QuickPickItemKind.Separator })
+      for (const item of group.items) {
+        const pullRequest = deps.pullRequest(item)
+        items.push({
+          label: titles.get(item.worktree.claudeSessions[0].id) ?? worktreeLabel(item.worktree),
+          description: whereDescription(item, pullRequest),
+          detail: whereDetail(item, pullRequest, summaries[recent.indexOf(item)], deps.extraBotLogins()),
+          buttons: [SHOW_NOTE],
+          item
+        })
+      }
+    }
+    pick.items = items
+  }
+
+  const summariseMissing = async (): Promise<void> => {
+    const missing: RecentWorktree[] = []
+    for (const item of recent) {
+      const summary = await deps.summary(item)
+      if (summary?.sessionId !== item.worktree.claudeSessions[0].id) {
+        missing.push(item)
+      }
+    }
+    if (missing.length === 0) {
+      void vscode.window.showInformationMessage('Every recent session already has a note.')
+      return
+    }
+    pick.busy = true
+    const failures: string[] = []
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'Summarising sessions', cancellable: true },
+      async (progress, token) => {
+        for (const [index, item] of missing.entries()) {
+          if (token.isCancellationRequested) {
+            return
+          }
+          progress.report({ message: `${index + 1} of ${missing.length}: ${worktreeLabel(item.worktree)}`, increment: 100 / missing.length })
+          try {
+            await deps.summarise(item)
+          } catch (error) {
+            failures.push(`${worktreeLabel(item.worktree)}: ${describeError(error)}`)
+          }
+          await redraw()
+        }
+      }
+    )
+    pick.busy = false
+    if (failures.length > 0) {
+      void vscode.window.showWarningMessage(`Could not summarise ${failures.length === 1 ? failures[0] : `${failures.length} sessions`}.`)
+    }
+  }
+
+  await new Promise<void>((resolve) => {
+    pick.onDidTriggerButton(() => void summariseMissing())
+    pick.onDidTriggerItemButton((event) => {
+      if (event.item.item) {
+        pick.hide()
+        void deps.showSummary(event.item.item)
+      }
+    })
+    pick.onDidAccept(() => {
+      const chosen = pick.selectedItems[0]?.item
+      pick.hide()
+      if (chosen) {
+        void deps.openSession(chosen)
+      }
+    })
+    pick.onDidHide(() => {
+      pick.dispose()
+      resolve()
+    })
+    void redraw().then(() => pick.show())
+  })
 }
 
 /**

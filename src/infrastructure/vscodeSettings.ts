@@ -121,6 +121,11 @@ export class VscodeSettings implements Settings {
     return Math.max(0, this.read<number>('sessionTitleLength', DEFAULT_SESSION_TITLE_LENGTH))
   }
 
+  /** How many days back **Where was I** lists sessions. */
+  get whereWasIDays(): number {
+    return Math.max(1, this.read<number>('whereWasI.days', 7))
+  }
+
   /** Model for `claude -p` summaries; empty means the CLI's default. */
   get summaryModel(): string {
     return this.read<string>('summaries.model', '')

@@ -111,6 +111,28 @@ two are mutually exclusive.
 The time is the newest write to any of the worktree's session transcripts, read
 with one `stat` per session during the scan.
 
+### Where was I
+
+The `$(compass)` title-bar button, beside Catch Up, opens a quick pick of the
+sessions that touched a worktree in the last `worktreeWatcher.whereWasI.days`
+(7), newest first and split by day:
+
+```
+Where was I                                                            [book]
+  Today
+  ALR-7672 timeouts          disturbed · fix/ALR-7672-… · draft #2201
+    Needs you: decide how to get CI on the three draft PRs…
+  Yesterday
+  DOS-464 DLQ alerts         offline-data-sync · feature/DOS-464 · draft #438
+    last touched 4:41 pm · 1 bot comment · no summary yet
+```
+
+Each row is a session: its title, then repository, branch and pull request,
+then the opening of its note, or the facts the panel already has when there is
+none. Enter opens the session. The row's book shows the full note. The book in
+the title writes the missing notes one by one, with progress and a cancel, and
+redraws as each lands.
+
 ### Summarise
 
 Rows with a session have a `$(book)` action that shows a short note on where

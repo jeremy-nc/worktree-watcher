@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.48.0",
+  "version": "0.49.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -129,6 +129,12 @@
         "icon": "$(git-pull-request-go-to-changes)"
       },
       {
+        "command": "worktreeWatcher.whereWasI",
+        "title": "Where Was I: Recent Claude Sessions",
+        "category": "Worktrees",
+        "icon": "$(compass)"
+      },
+      {
         "command": "worktreeWatcher.catchUp",
         "title": "Catch Up: Recent Worktrees",
         "category": "Worktrees",
@@ -250,34 +256,39 @@
           "group": "navigation@0"
         },
         {
+          "command": "worktreeWatcher.whereWasI",
+          "when": "view == worktreeWatcher.tree",
+          "group": "navigation@1"
+        },
+        {
           "command": "worktreeWatcher.catchUp",
           "when": "view == worktreeWatcher.tree && worktreeWatcher.filter != 'catch-up'",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "worktreeWatcher.catchUpOff",
           "when": "view == worktreeWatcher.tree && worktreeWatcher.filter == 'catch-up'",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "worktreeWatcher.chooseFilter",
           "when": "view == worktreeWatcher.tree && worktreeWatcher.filter == 'all'",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "worktreeWatcher.chooseFilterActive",
           "when": "view == worktreeWatcher.tree && worktreeWatcher.filter != 'all'",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "worktreeWatcher.refresh",
           "when": "view == worktreeWatcher.tree",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "worktreeWatcher.openSettings",
           "when": "view == worktreeWatcher.tree",
-          "group": "navigation@4"
+          "group": "navigation@5"
         }
       ],
       "view/item/context": [
@@ -429,6 +440,12 @@
           "default": 18,
           "minimum": 1,
           "markdownDescription": "How far back **Catch Up** reaches: worktrees whose Claude session wrote to its transcript within this many hours are shown, newest first; everything else, main checkouts included, is hidden until you stop catching up."
+        },
+        "worktreeWatcher.whereWasI.days": {
+          "type": "number",
+          "default": 7,
+          "minimum": 1,
+          "markdownDescription": "How many days back **Where Was I** lists Claude sessions, newest first and split by day."
         },
         "worktreeWatcher.summaries.model": {
           "type": "string",
