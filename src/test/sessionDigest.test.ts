@@ -4,6 +4,7 @@ import { beforeEach, describe, it } from 'node:test'
 import {
   digestPrompt,
   extractDigest,
+  nextStepOf,
   parseSummary,
   serialiseSummary,
   SessionDigest,
@@ -97,7 +98,7 @@ describe('extractDigest on a quiet day', () => {
 describe('digestPrompt', () => {
   it('gives the model the facts with their times and asks for the ask first', () => {
     const prompt = digestPrompt(extractDigest(transcript, { sessionId: SESSION, since: new Date(2026, 10, 25).getTime() }))
-    assert.match(prompt, /start with "Needs you:"/)
+    assert.match(prompt, /starting with "To continue:"/)
     assert.match(prompt, /Wed 25 Nov 4:41 pm: "Which way/)
     assert.match(prompt, /Wed 25 Nov 10:05 am: opened a pull request/)
     assert.match(prompt, /Open question to the engineer: yes/)
@@ -108,7 +109,7 @@ describe('digestPrompt', () => {
 describe('summary records', () => {
   const record: SummaryRecord = {
     sessionId: SESSION,
-    summary: 'Needs you: A or B?\n\nHarry reviewed the change.',
+    summary: 'Harry reviewed the change.\n\nTo continue: choose A or B.',
     writtenAt: '2026-11-26T09:31:00.000Z',
     coversTo: '2026-11-25T05:41:00.000Z',
     transcriptBytes: 5036875
@@ -121,6 +122,11 @@ describe('summary records', () => {
   it('reject anything that is not one', () => {
     assert.equal(parseSummary('just text'), undefined)
     assert.equal(parseSummary('---\nwrittenAt: x\n---\nno session id'), undefined)
+  })
+
+  it('give the next step as one line, or the opening when the note lost its shape', () => {
+    assert.equal(nextStepOf(record.summary), 'To continue: choose A or B.')
+    assert.equal(nextStepOf('\n\nFirst.\nStill first.\n\nSecond.'), 'First. Still first.')
   })
 
   it('say when they were written and what they cover', () => {

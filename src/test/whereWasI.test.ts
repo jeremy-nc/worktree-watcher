@@ -4,7 +4,7 @@ import { beforeEach, describe, it } from 'node:test'
 import { Repository, Worktree } from '../domain/model'
 import { PullRequest } from '../domain/pullRequest'
 import { SummaryRecord } from '../domain/sessionDigest'
-import { dayLabel, groupByDay, openingOf, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from '../domain/whereWasI'
+import { dayLabel, groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from '../domain/whereWasI'
 
 const SESSION = 'a88704ad-2961-4b2a-9220-26ee816b5e95'
 const NOW = new Date(2026, 10, 26, 9, 30).getTime()
@@ -93,7 +93,7 @@ describe('the row text', () => {
   }
   const summary: SummaryRecord = {
     sessionId: SESSION,
-    summary: 'Needs you: A or B?\nClaude recommends A.\n\nHarry reviewed the change.',
+    summary: 'Harry reviewed the change.\n\nTo continue: choose A or B;\nClaude recommends A.',
     writtenAt: '2026-11-26T09:31:00.000Z',
     transcriptBytes: 1
   }
@@ -103,16 +103,12 @@ describe('the row text', () => {
     assert.equal(whereDescription(item, undefined), 'widget-service · feature/ABC-3')
   })
 
-  it("details the summary's opening paragraph when there is one for the latest session", () => {
-    assert.equal(whereDetail(item, pullRequest, summary), 'Needs you: A or B? Claude recommends A.')
+  it("details the note's next step when there is one for the latest session", () => {
+    assert.equal(whereDetail(item, pullRequest, summary), 'To continue: choose A or B; Claude recommends A.')
   })
 
   it('details the facts when there is no summary, or one for an older session', () => {
     assert.equal(whereDetail(item, pullRequest, undefined), 'last touched 4:41 pm · 1 bot comment · no summary yet')
     assert.equal(whereDetail(item, undefined, { ...summary, sessionId: 'older' }), 'last touched 4:41 pm · no summary yet')
-  })
-
-  it('takes the opening paragraph only', () => {
-    assert.equal(openingOf('\n\nFirst.\nStill first.\n\nSecond.'), 'First. Still first.')
   })
 })

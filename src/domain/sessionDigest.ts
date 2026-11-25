@@ -131,10 +131,12 @@ export function extractDigest(
 /** The text sent to the model: the instructions, then the facts with their times. */
 export function digestPrompt(digest: SessionDigest): string {
   const lines: string[] = [
-    'You are writing a hand-off note for the engineer who ran this Claude Code session, to be read the next morning.',
-    'Write at most four sentences of plain language. Name files, branches or commands only where they matter.',
-    'If the session is waiting on a decision or an answer from the engineer, start with "Needs you:" and say what, on its own line. Otherwise start with "Nothing needed from you."',
-    'Then say where the work got to, what is unfinished, and what would happen next. Give the time of day when it helps, using the times below.',
+    'You are writing a hand-off note for the engineer who ran this Claude Code session, to read when they come back to it.',
+    'Two short paragraphs of plain language, two sentences each at most.',
+    'First paragraph: where the work got to, what is done and what is not. Name a file, branch or command only when the engineer has to go to it.',
+    `Second paragraph: one line starting with "${NEXT_STEP}" giving the single concrete thing the engineer does next to move the work on: a decision to make with its options named, a message to send, something to run, or the instruction to give Claude. If Claude can carry on without them, say so and name the instruction.`,
+    'Do not describe what a command, build, tool or option does or covers, who did something before, or why; the engineer knows their own work.',
+    'Give the time of day where it helps, using the times below.',
     '',
     `Session: ${digest.title ?? digest.sessionId}${digest.cwd ? ` in ${digest.cwd}` : ''}`,
     `Period: ${digest.from !== undefined ? formatWhen(digest.from) : 'unknown'} to ${digest.to !== undefined ? formatWhen(digest.to) : 'unknown'}`,
@@ -151,6 +153,15 @@ export function digestPrompt(digest: SessionDigest): string {
   lines.push('', 'Claude last said:')
   lines.push(...(digest.lastSaid.length ? digest.lastSaid.map((s) => `- ${formatWhen(s.at)}: "${s.text}"`) : ['- (nothing)']))
   return lines.join('\n')
+}
+
+/** The note's last line begins with this; the quick pick shows that line. */
+export const NEXT_STEP = 'To continue:'
+
+/** The action line, when the model kept the shape; otherwise the opening paragraph. */
+export function nextStepOf(summary: string): string {
+  const paragraphs = summary.trim().split(/\n\s*\n/).map((paragraph) => paragraph.replace(/\s+/g, ' ').trim())
+  return paragraphs.find((paragraph) => paragraph.startsWith(NEXT_STEP)) ?? paragraphs[0] ?? ''
 }
 
 export interface SummaryRecord {

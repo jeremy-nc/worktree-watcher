@@ -6,7 +6,7 @@
 import { formatTime, worktreeLabel } from './display'
 import { Repository, Worktree } from './model'
 import { botThreadsSummary, PullRequest } from './pullRequest'
-import { SummaryRecord } from './sessionDigest'
+import { nextStepOf, SummaryRecord } from './sessionDigest'
 
 export interface RecentWorktree {
   readonly repository: Repository
@@ -82,9 +82,9 @@ export function whereDescription(item: RecentWorktree, pullRequest: PullRequest 
 const DETAIL_CHARS = 160
 
 /**
- * One line under the row: the summary's opening when there is one, otherwise
- * the facts the panel already has. The summary is only trusted while it is
- * for the latest session.
+ * One line under the row: the note's "To continue:" line when there is one,
+ * otherwise the facts the panel already has. The note is only trusted while
+ * it is for the latest session.
  */
 export function whereDetail(
   item: RecentWorktree,
@@ -94,7 +94,7 @@ export function whereDetail(
 ): string {
   const latest = item.worktree.claudeSessions[0]
   if (summary && latest && summary.sessionId === latest.id) {
-    return cut(openingOf(summary.summary), DETAIL_CHARS)
+    return cut(nextStepOf(summary.summary), DETAIL_CHARS)
   }
   const facts = [`last touched ${formatTime(new Date(item.lastTouchedAt))}`]
   const bots = pullRequest && botThreadsSummary(pullRequest, extraBotLogins)
@@ -103,11 +103,6 @@ export function whereDetail(
   }
   facts.push('no summary yet')
   return facts.join(' · ')
-}
-
-export function openingOf(summary: string): string {
-  const paragraph = summary.trim().split(/\n\s*\n/)[0] ?? ''
-  return paragraph.replace(/\s+/g, ' ').trim()
 }
 
 function cut(text: string, max: number): string {
