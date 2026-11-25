@@ -775,9 +775,13 @@ The second has three cases, decided per pull request before the list is shown:
 **Never a terminal.** Both paths go through Claude Code's own
 `claude-vscode.primaryEditor.open`, which takes `(sessionId, initialPrompt)`:
 with an id it resumes, with no id and a prompt it starts a new conversation
-already seeded. That second argument had been sitting unused. The open is
-followed by `claude-vscode.focus`, so the cursor is in the input and Enter is
-the only key needed. Nothing can press it for you: the panel has no supported
+already seeded. That second argument had been sitting unused. When a prompt
+was typed in, the open is followed by `claude-vscode.focus` once the revealed
+tab is the active one, so the cursor is in the input and Enter is the only key
+needed. That command does not take a session: it goes to Claude Code's current
+chat surface, which lags the reveal, so firing it early, or on a plain open
+with nothing typed, puts the cursor in some other chat tab's input, which shows
+as the focus ring jumping between tabs. Nothing can press Enter for you: the panel has no supported
 way to send a prompt on another extension's behalf, and the alternatives tried
 (a hidden terminal, `claude --bg`, `claude -p`) all ended with two processes
 writing one transcript.

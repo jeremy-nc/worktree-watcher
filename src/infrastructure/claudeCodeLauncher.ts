@@ -31,6 +31,10 @@ const CLAUDE_POLL_INTERVAL_MS = 400
 const TAB_SETTLE_TIMEOUT_MS = 8_000
 const TAB_POLL_INTERVAL_MS = 500
 
+/** How long the tab API may take to report a just-revealed tab as active. */
+const ACTIVE_TAB_TIMEOUT_MS = 1_500
+const ACTIVE_TAB_POLL_MS = 50
+
 /** Webview view type of a Claude Code conversation tab. */
 const CLAUDE_PANEL_VIEW_TYPE = 'claudeVSCodePanel'
 
@@ -172,6 +176,31 @@ export class ClaudeCodeLauncher {
     }
   }
 
+  /**
+   * Focuses the input only once the tab with this title is the active one.
+   * The focus command goes to Claude Code's current chat surface, which lags
+   * the reveal; firing early puts the cursor in some other tab's input. With
+   * no title to wait for, or none appearing, focus is left alone.
+   */
+  private async focusInputOf(title: string | undefined): Promise<void> {
+    if (!title || !(await this.waitForActiveTab(title, ACTIVE_TAB_TIMEOUT_MS))) {
+      this.logger.info('target tab not active; leaving focus where it is')
+      return
+    }
+    await this.focusInput()
+  }
+
+  private async waitForActiveTab(title: string, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (vscode.window.tabGroups.activeTabGroup.activeTab?.label !== title) {
+      if (Date.now() >= deadline) {
+        return false
+      }
+      await delay(ACTIVE_TAB_POLL_MS)
+    }
+    return true
+  }
+
   /** Opens (or focuses) a session whose worktree is open in this window. */
   private async openHere(sessionId: string, settleMs: number, prompt?: string): Promise<void> {
     // A freshly started window activates this extension alongside Claude Code,
@@ -184,17 +213,17 @@ export class ClaudeCodeLauncher {
       return
     }
 
+    const title = await this.transcripts.title(sessionId)
+    this.logger.info(`tab title for session: ${title ?? '<none yet>'}`)
+
     // With text to type in, go straight to the open command: focusing a tab
     // would leave the prompt behind, and Claude Code activates an already-open
     // session rather than duplicating it.
     if (prompt !== undefined) {
       await vscode.commands.executeCommand(OPEN_SESSION_COMMAND, sessionId, prompt)
-      await this.focusInput()
+      await this.focusInputOf(title)
       return
     }
-
-    const title = await this.transcripts.title(sessionId)
-    this.logger.info(`tab title for session: ${title ?? '<none yet>'}`)
 
     // Waiting looks only; focusing is tried once. Focusing on every poll moved
     // the editor focus on every poll, which showed as the focus ring hopping
@@ -204,9 +233,11 @@ export class ClaudeCodeLauncher {
       return
     }
 
+    // No prompt was typed in, so focus is left where Claude Code puts it. The
+    // focus command does not take a session: in a window with several chat
+    // tabs it lands on whichever was last used, which is not the one revealed.
     this.logger.info(`no existing tab found (${describeTabs()}); opening a new one`)
     await vscode.commands.executeCommand(OPEN_SESSION_COMMAND, sessionId)
-    await this.focusInput()
   }
 
   /** True once a Claude tab with this label exists, or straight away if one does. */
@@ -272,8 +303,9 @@ export class ClaudeCodeLauncher {
       }
 
       // Verify rather than assume — falling back to opening is better than
-      // silently focusing nothing.
-      return vscode.window.tabGroups.activeTabGroup.activeTab?.label === title
+      // silently focusing nothing. The tab API catches up with the command a
+      // moment later, so the check waits for it instead of reading stale state.
+      return this.waitForActiveTab(title, ACTIVE_TAB_TIMEOUT_MS)
     }
 
     return false
