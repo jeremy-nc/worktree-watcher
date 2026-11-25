@@ -196,20 +196,29 @@ export class ClaudeCodeLauncher {
     const title = await this.transcripts.title(sessionId)
     this.logger.info(`tab title for session: ${title ?? '<none yet>'}`)
 
-    const deadline = Date.now() + settleMs
-    do {
-      if (title && (await this.focusExistingTab(title))) {
-        this.logger.info('focused an existing tab')
-        return
-      }
-      if (Date.now() < deadline) {
-        await delay(TAB_POLL_INTERVAL_MS)
-      }
-    } while (Date.now() < deadline)
+    // Waiting looks only; focusing is tried once. Focusing on every poll moved
+    // the editor focus on every poll, which showed as the focus ring hopping
+    // between Claude tabs for the whole settle period whenever the check failed.
+    if (title && (await this.waitForTab(title, settleMs)) && (await this.focusExistingTab(title))) {
+      this.logger.info('focused an existing tab')
+      return
+    }
 
     this.logger.info(`no existing tab found (${describeTabs()}); opening a new one`)
     await vscode.commands.executeCommand(OPEN_SESSION_COMMAND, sessionId)
     await this.focusInput()
+  }
+
+  /** True once a Claude tab with this label exists, or straight away if one does. */
+  private async waitForTab(title: string, settleMs: number): Promise<boolean> {
+    const deadline = Date.now() + settleMs
+    while (!tabWithLabel(title)) {
+      if (Date.now() >= deadline) {
+        return false
+      }
+      await delay(TAB_POLL_INTERVAL_MS)
+    }
+    return true
   }
 
   private async waitForClaudeCode(): Promise<boolean> {
@@ -273,6 +282,12 @@ export class ClaudeCodeLauncher {
   private async claudeCodeAvailable(): Promise<boolean> {
     return (await vscode.commands.getCommands(true)).includes(OPEN_SESSION_COMMAND)
   }
+}
+
+function tabWithLabel(title: string): boolean {
+  return vscode.window.tabGroups.all.some((group) =>
+    group.tabs.some((tab) => isClaudeTab(tab) && tab.label === title)
+  )
 }
 
 function isClaudeTab(tab: vscode.Tab): boolean {
