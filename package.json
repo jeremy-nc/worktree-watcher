@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.50.0",
+  "version": "0.50.1",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -451,6 +451,19 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Model passed to `claude -p` when writing a session summary (`--model`). Empty uses the CLI's default."
+        },
+        "worktreeWatcher.summaries.effort": {
+          "type": "string",
+          "enum": [
+            "",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default": "low",
+          "markdownDescription": "Effort passed to `claude -p` when writing a session summary (`--effort`). The note is written from facts already in the prompt, so `low` is enough and fastest; empty uses the CLI's default."
         },
         "worktreeWatcher.github.enabled": {
           "type": "boolean",

@@ -131,6 +131,11 @@ export class VscodeSettings implements Settings {
     return this.read<string>('summaries.model', '')
   }
 
+  /** Effort for `claude -p` summaries; empty means the CLI's default. */
+  get summaryEffort(): string {
+    return this.read<string>('summaries.effort', 'low')
+  }
+
   /** How far back "recent" reaches when catching up, in hours. */
   get catchUpHours(): number {
     return Math.max(1, this.read<number>('catchUp.hours', 18))

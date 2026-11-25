@@ -154,7 +154,8 @@ Written 2m ago · covers to yesterday 4:41 pm        [Open Session] [Open PR] [R
 ```
 
 It is written by a headless `claude -p` (`--no-session-persistence`, no tools,
-`worktreeWatcher.summaries.model` to pick the model) from a **digest** of the
+`worktreeWatcher.summaries.model` to pick the model and `summaries.effort` the
+effort, `low` by default since every fact is already in the prompt) from a **digest** of the
 transcript, never the transcript itself: your own prompts in the period with
 their times, the commands worth noting (pushes, pull requests, tests, detekt),
 files edited, what Claude last said, and whether a question is open. A session

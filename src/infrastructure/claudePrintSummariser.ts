@@ -19,15 +19,31 @@ const SESSION_MARKERS = ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE
  * every fact, so the model has nothing to look up, and a run that left a
  * transcript behind would show up as a session of its own.
  */
+export interface PrintOptions {
+  /** `--model`; empty means the CLI's default. */
+  readonly model: string
+  /** `--effort`; empty means the CLI's default. */
+  readonly effort: string
+}
+
 export class ClaudePrintSummariser implements SessionSummariser {
   constructor(
-    private readonly model: () => string,
+    private readonly options: () => PrintOptions,
     private readonly logger: Logger
   ) {}
 
   summarise(prompt: string): Promise<string> {
-    const model = this.model().trim()
-    const args = ['-p', '--no-session-persistence', '--output-format', 'text', '--tools', '', ...(model ? ['--model', model] : [])]
+    const { model, effort } = this.options()
+    const args = [
+      '-p',
+      '--no-session-persistence',
+      '--output-format',
+      'text',
+      '--tools',
+      '',
+      ...(model.trim() ? ['--model', model.trim()] : []),
+      ...(effort.trim() ? ['--effort', effort.trim()] : [])
+    ]
     const env = { ...process.env }
     for (const name of SESSION_MARKERS) {
       delete env[name]

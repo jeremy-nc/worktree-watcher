@@ -149,7 +149,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const summaryStore = new FsSummaryStore()
   const summaries = new SessionSummaries(
     transcripts,
-    new ClaudePrintSummariser(() => settings.summaryModel, logger),
+    new ClaudePrintSummariser(() => ({ model: settings.summaryModel, effort: settings.summaryEffort }), logger),
     summaryStore,
     {
       windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000,
