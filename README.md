@@ -1153,6 +1153,14 @@ the creating session is ever recorded. It reads `session_id` from the hook paylo
 rather than the environment, exits early (~9ms) when the cwd is not in a worktree,
 and never duplicates a session on resume.
 
+`skills/worktree-watcher/hooks/worktree-added.py` is a `PostToolUse` hook on Bash
+that catches worktrees made without the skill. When a command runs a plain
+`git worktree add` into a `.worktrees/` folder, following `cd` and `git -C`, it
+records the session in the new worktree. Subagents report their parent's session,
+so a worktree a background agent makes is recorded against the session you would
+filter by. The skill's own command never matches, since its `git worktree add`
+runs inside the script, and a session already in the file is never added twice.
+
 Worktrees with a session show a purple branch icon and gain two actions. With more
 than one session each prompts with a QuickPick, newest first.
 
@@ -1261,6 +1269,11 @@ version-controlled here:
 "SessionStart": [
   { "hooks": [{ "type": "command", "async": true, "timeout": 10,
                 "command": "~/.claude/skills/worktree-watcher/hooks/session-start.sh" }] }
+],
+"PostToolUse": [
+  { "matcher": "Bash",
+    "hooks": [{ "type": "command", "timeout": 10,
+                "command": "~/.claude/skills/worktree-watcher/hooks/worktree-added.py" }] }
 ]
 ```
 
