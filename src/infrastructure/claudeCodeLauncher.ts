@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 
-import { Logger } from '../application/ports'
+import { ActivityReader, Logger } from '../application/ports'
 import { isFolderOpen } from '../domain/handoff'
 import { ClaudeTranscriptVerifier } from './claudeTranscriptVerifier'
 import { PendingSessionStore } from './pendingSessionStore'
@@ -68,6 +68,7 @@ export class ClaudeCodeLauncher {
   constructor(
     private readonly transcripts: ClaudeTranscriptVerifier,
     private readonly pending: PendingSessionStore,
+    private readonly activity: ActivityReader,
     private readonly logger: Logger
   ) {}
 
@@ -274,26 +275,45 @@ export class ClaudeCodeLauncher {
    * is labelled.
    */
   /**
-   * Claude Code types a prompt in only when it opens a new tab for the
-   * session; for one already open it drops the prompt and says so, and no
-   * command types into an open chat. So an open session gets the prompt on
-   * the clipboard and its tab brought forward, ready to paste.
+   * Claude Code types a prompt in only when it opens a tab for the session;
+   * for one already open it drops the prompt, and no command types into an
+   * open chat. An idle session's tab is therefore closed and the session
+   * reopened with the prompt, which resumes it from its transcript. A busy
+   * one would be cut off mid-turn by closing, so it gets the prompt on the
+   * clipboard instead.
    */
   private async openWithPrompt(sessionId: string, title: string | undefined, settleMs: number, prompt: string): Promise<void> {
-    if (title && (await this.waitForTab(title, settleMs))) {
-      await vscode.env.clipboard.writeText(prompt)
-      const focused = await this.focusExistingTab(title)
-      if (focused) {
-        await this.focusInput()
+    const open = title && (await this.waitForTab(title, settleMs)) ? claudeTabTitled(title) : undefined
+    if (open && title) {
+      const { activity } = await this.activity.read(sessionId).catch(() => ({ activity: undefined }))
+      if (activity?.label !== 'idle') {
+        await this.copyForPasting(title, prompt, activity?.label)
+        return
       }
-      this.logger.info('session already open; prompt copied for pasting')
-      void vscode.window.showInformationMessage(
-        `"${title}" is already open, and Claude Code only lets other extensions type into a session it is opening. The instruction is on the clipboard: paste it with ⌘V and press Enter.`
-      )
-      return
+      this.logger.info('session open and idle; reopening it with the prompt')
+      await vscode.window.tabGroups.close(open, true)
+      await this.waitForTabGone(title)
     }
     await vscode.commands.executeCommand(OPEN_SESSION_COMMAND, sessionId, prompt)
     await this.focusInputOf(title)
+  }
+
+  private async copyForPasting(title: string, prompt: string, activity: string | undefined): Promise<void> {
+    await vscode.env.clipboard.writeText(prompt)
+    if (await this.focusExistingTab(title)) {
+      await this.focusInput()
+    }
+    this.logger.info(`session open and ${activity ?? 'in an unknown state'}; prompt copied for pasting`)
+    void vscode.window.showInformationMessage(
+      `"${title}" is ${activity ?? 'busy'}, so the instruction was not typed in. It is on the clipboard: paste it with ⌘V when the session is free.`
+    )
+  }
+
+  private async waitForTabGone(title: string): Promise<void> {
+    const deadline = Date.now() + ACTIVE_TAB_TIMEOUT_MS
+    while (tabWithLabel(title) && Date.now() < deadline) {
+      await delay(TAB_POLL_INTERVAL_MS)
+    }
   }
 
   private async focusExistingTab(title: string): Promise<boolean> {
@@ -336,9 +356,17 @@ export class ClaudeCodeLauncher {
 }
 
 function tabWithLabel(title: string): boolean {
-  return vscode.window.tabGroups.all.some((group) =>
-    group.tabs.some((tab) => isClaudeTab(tab) && tab.label === title)
-  )
+  return claudeTabTitled(title) !== undefined
+}
+
+function claudeTabTitled(title: string): vscode.Tab | undefined {
+  for (const group of vscode.window.tabGroups.all) {
+    const tab = group.tabs.find((candidate) => isClaudeTab(candidate) && candidate.label === title)
+    if (tab) {
+      return tab
+    }
+  }
+  return undefined
 }
 
 function isClaudeTab(tab: vscode.Tab): boolean {

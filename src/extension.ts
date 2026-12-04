@@ -111,7 +111,7 @@ export function activate(context: vscode.ExtensionContext): void {
     logger
   )
 
-  const launcher = new ClaudeCodeLauncher(transcripts, new PendingSessionStore(), logger)
+  const launcher = new ClaudeCodeLauncher(transcripts, new PendingSessionStore(), new TranscriptActivityReader(transcriptIndex), logger)
   // A cross-window request may have been aimed at this window before it existed.
   void launcher.consumePending()
 

@@ -148,7 +148,15 @@ fix/CONN-1361-…  ·  draft #723  ·  3 next actions                   [×]
 
 Hover an action to see the instruction it types. The send button types it
 into the worktree's session, ready for you to send, and clears the list,
-since the session is about to move on. **Dismiss all**, or the `×` on the
+since the session is about to move on.
+
+Claude Code types a prompt in only when it opens a tab for the session, and
+ignores one aimed at a tab already open. So when the session's tab is open
+and the session is idle, its tab is closed and reopened with the instruction,
+resuming it from its transcript. A session that is mid-turn or waiting on a
+question would be cut off by that, so it gets the instruction on the
+clipboard instead, with its tab brought forward. Address Bot Comments goes
+the same way. **Dismiss all**, or the `×` on the
 worktree row, rejects them all; **Suggest Next Actions** in the row's menu
 asks again.
 
