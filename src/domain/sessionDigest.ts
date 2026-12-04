@@ -212,10 +212,18 @@ export function digestPrompt(digest: SessionDigest): string {
     'Refer to pull requests by number and branches by their ticket, not by full branch name. Never put explanations in brackets, describe what a command, build or tool does, or say who did something before; they know their own work.',
     'Give the time of day where it helps, using the times below.',
     '',
+    ...digestFacts(digest)
+  ]
+  return lines.join('\n')
+}
+
+/** What the session did, with times: the part of a prompt that is facts, not instructions. */
+export function digestFacts(digest: SessionDigest): string[] {
+  const lines: string[] = [
     `Session: ${digest.title ?? digest.sessionId}${digest.cwd ? ` in ${digest.cwd}` : ''}`,
     ...(digest.focus
       ? [
-          `This note is for the branch ${describeBranch(digest.focus)} at ${digest.focus.path}`,
+          `Branch in focus: ${describeBranch(digest.focus)} at ${digest.focus.path}`,
           digest.focus.siblings.length
             ? `The same session also worked on: ${digest.focus.siblings.map(describeBranch).join('; ')}`
             : 'This is the only branch the session worked on'
@@ -238,7 +246,7 @@ export function digestPrompt(digest: SessionDigest): string {
   }
   lines.push('', 'Claude last said:')
   lines.push(...(digest.lastSaid.length ? digest.lastSaid.map((s) => `- ${formatWhen(s.at)}: "${s.text}"`) : ['- (nothing)']))
-  return lines.join('\n')
+  return lines
 }
 
 /** The note's last line begins with this; the quick pick shows that line. */

@@ -1,6 +1,7 @@
 import * as os from 'node:os'
 import * as vscode from 'vscode'
 
+import { NextActionsJob } from '../application/nextActionJobs'
 import { SessionTitleReader } from '../application/ports'
 import { State, WorktreeStore } from '../application/worktreeStore'
 import {
@@ -33,6 +34,11 @@ export interface ActivityLookup {
   find(sessionId: string): Activity | undefined
   /** What any session is running inside a directory, if anything. */
   findInDirectory(directory: string): Activity | undefined
+}
+
+/** Looks up the next-action suggestions being worked out, or waiting, for a worktree. */
+export interface NextActionLookup {
+  get(worktreePath: string): NextActionsJob | undefined
 }
 
 /** Looks up CI build status for a worktree branch, if the feature is on. */
@@ -76,7 +82,8 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     private readonly sessionTitleLength: () => number,
     private readonly filter: () => WorktreeFilter,
     private readonly filterContext: () => FilterContext,
-    private readonly extraBotLogins: () => readonly string[]
+    private readonly extraBotLogins: () => readonly string[],
+    private readonly nextActions: NextActionLookup
   ) {
     this.store.onDidChange((state: State) => {
       if (state.status !== 'scanning') {
@@ -298,6 +305,7 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     const branchBuilds = worktree.isMain
       ? undefined
       : this.builds.find(node.repository.name, worktree.branch)
+    const nextActions = this.nextActions.get(worktree.absolutePath)
     item.description = [
       worktreeDescription(worktree, this.home),
       pullRequest && pullRequestSummary(pullRequest),
@@ -305,6 +313,7 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
       pullRequest && botThreadsSummary(pullRequest, this.extraBotLogins()),
       branchBuilds && buildSummary(branchBuilds),
       activity?.label,
+      nextActionsSummary(nextActions),
       worktree.lastTouchedAt !== undefined && describeWhen(worktree.lastTouchedAt, Date.now())
     ]
       .filter(Boolean)
@@ -323,12 +332,26 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     // state draft-to-ready works on.
     const addressable =
       pullRequest?.state === 'draft' && botThreadsSummary(pullRequest, this.extraBotLogins())
-    item.contextValue = addressable ? `${withBuild}.bots` : withBuild
+    const withBots = addressable ? `${withBuild}.bots` : withBuild
+    // `.next-running` and `.next-ready` swap the next-action button for a
+    // spinner or for the one that opens the waiting answer.
+    item.contextValue =
+      nextActions?.kind === 'running' || nextActions?.kind === 'ready' ? `${withBots}.next-${nextActions.kind}` : withBots
 
     // Left undefined so VS Code calls resolveTreeItem on hover: session titles
     // need an async read, and this keeps it off the render path entirely.
     return item
   }
+}
+
+function nextActionsSummary(job: NextActionsJob | undefined): string | undefined {
+  if (job?.kind === 'running') {
+    return 'working out next…'
+  }
+  if (job?.kind === 'ready') {
+    return `next: ${job.actions[0].label}`
+  }
+  return undefined
 }
 
 function isWithin(directory: string, root: string): boolean {

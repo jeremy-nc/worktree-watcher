@@ -1,6 +1,6 @@
 import { Worktree } from '../domain/model'
 import { DigestFocus, digestPrompt, extractDigest, SummaryRecord } from '../domain/sessionDigest'
-import { SessionSummariser, SummaryStore, TranscriptReader } from './ports'
+import { PromptRunner, SummaryStore, TranscriptReader } from './ports'
 
 export type SummaryOutcome =
   | { readonly kind: 'summarised'; readonly record: SummaryRecord }
@@ -12,14 +12,14 @@ export type SummaryOutcome =
  * A plain-language note on where a worktree's session got to, written once
  * per change to its transcript and kept with the worktree.
  *
- * The summariser sees a digest of the transcript, never the transcript. A
+ * The model sees a digest of the transcript, never the transcript. A
  * summary is reused while the transcript is the same length it was when the
  * summary was written, so repeated asks cost nothing until the session moves.
  */
 export class SessionSummaries {
   constructor(
     private readonly transcripts: TranscriptReader,
-    private readonly summariser: SessionSummariser,
+    private readonly runner: PromptRunner,
     private readonly store: SummaryStore,
     private readonly options: {
       readonly windowMs: () => number
@@ -56,7 +56,7 @@ export class SessionSummaries {
       focus: this.options.focus?.(worktree),
       home: this.options.home
     })
-    const summary = await this.summariser.summarise(digestPrompt(digest))
+    const summary = await this.runner.run(digestPrompt(digest))
     const record: SummaryRecord = {
       sessionId: latest.id,
       summary,

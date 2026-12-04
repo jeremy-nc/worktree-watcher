@@ -7,13 +7,15 @@ import { ActivityStore } from './application/activityStore'
 import { PullRequestStore } from './application/pullRequestStore'
 import { ReviewRequestStore } from './application/reviewRequestStore'
 import { WorktreeStore } from './application/worktreeStore'
-import { ClaudeSession, Repository, WORKTREES_SUFFIX } from './domain/model'
-import { addressBotCommentsPrompt, BranchRef, PullRequest } from './domain/pullRequest'
+import { ClaudeSession, Repository, Worktree, WORKTREES_SUFFIX } from './domain/model'
+import { addressBotCommentsPrompt, botThreadsOf, BranchRef, PullRequest } from './domain/pullRequest'
+import { BranchState } from './domain/nextActions'
+import { NextActionJobs } from './application/nextActionJobs'
 import { PullRequestSidecars } from './application/pullRequestSidecars'
 import { SessionSummaries } from './application/sessionSummaries'
 import { focusOn, summaryFooter, SummaryRecord } from './domain/sessionDigest'
 import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
-import { ClaudePrintSummariser } from './infrastructure/claudePrintSummariser'
+import { ClaudePrintRunner } from './infrastructure/claudePrintRunner'
 import { FsSummaryStore } from './infrastructure/fsSummaryStore'
 import { FsPullRequestSidecarWriter } from './infrastructure/fsPullRequestSidecarWriter'
 import { GhPullRequestSource } from './infrastructure/ghPullRequestSource'
@@ -66,7 +68,7 @@ import { ClaudeTranscriptVerifier } from './infrastructure/claudeTranscriptVerif
 import { PendingSessionStore } from './infrastructure/pendingSessionStore'
 import { FsWorktreeScanner } from './infrastructure/fsWorktreeScanner'
 import { OutputLogger } from './infrastructure/outputLogger'
-import { tildify, worktreeLabel } from './domain/display'
+import { describeWhen, tildify, worktreeLabel } from './domain/display'
 import {
   FilterContext,
   filterDescription,
@@ -147,16 +149,16 @@ export function activate(context: vscode.ExtensionContext): void {
   // A hand-off note per worktree, written by a headless claude -p from a digest
   // of the session's transcript and kept beside the other per-worktree files.
   const summaryStore = new FsSummaryStore()
-  const summaries = new SessionSummaries(
-    transcripts,
-    new ClaudePrintSummariser(() => ({ model: settings.summaryModel, effort: settings.summaryEffort }), logger),
-    summaryStore,
-    {
-      windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000,
-      focus: (worktree) => focusOn(worktree, store.current.repositories, (repository, candidate) => provider.pullRequestFor(repository, candidate)),
-      home: os.homedir()
-    }
-  )
+  const claudePrint = new ClaudePrintRunner(() => ({ model: settings.summaryModel, effort: settings.summaryEffort }), logger)
+  const digestOptions = {
+    windowMs: () => settings.catchUpHours * 2 * 60 * 60 * 1000,
+    focus: (worktree: Worktree) =>
+      focusOn(worktree, store.current.repositories, (repository, candidate) => provider.pullRequestFor(repository, candidate)),
+    home: os.homedir()
+  }
+  const summaries = new SessionSummaries(transcripts, claudePrint, summaryStore, digestOptions)
+  const nextActions = new NextActionJobs(transcripts, claudePrint, digestOptions)
+  context.subscriptions.push(nextActions)
 
   // One search per cycle, independent of worktree count. Feeds the header text,
   // and the checkout list reads straight off it rather than searching again.
@@ -224,8 +226,10 @@ export function activate(context: vscode.ExtensionContext): void {
     () => settings.sessionTitleLength,
     () => filter,
     filterContext,
-    () => settings.extraBotLogins
+    () => settings.extraBotLogins,
+    nextActions
   )
+  nextActions.onDidChange(() => provider.refresh())
 
   // The poller follows the scan: whatever branches exist are what it asks about.
   store.onDidChange((state) => pullRequests.setBranches(branchRefs(state.repositories)))
@@ -259,6 +263,25 @@ export function activate(context: vscode.ExtensionContext): void {
     })
     if (next) {
       applyFilter(next)
+    }
+  }
+
+  const branchState = async (node: Extract<Node, { kind: 'worktree' }>): Promise<BranchState> => {
+    const status = await remover.status(node.worktree.absolutePath).catch(() => undefined)
+    const pullRequest = provider.pullRequestFor(node.repository, node.worktree)
+    return {
+      dirtyFiles: status?.dirtyFiles,
+      unpushedCommits: status?.unpushedCommits,
+      ...(pullRequest && {
+        pullRequest: {
+          number: pullRequest.number,
+          state: pullRequest.state,
+          checks: pullRequest.checks,
+          review: pullRequest.review,
+          botThreads: botThreadsOf(pullRequest, settings.extraBotLogins).count
+        }
+      }),
+      build: builds.find(node.repository.name, node.worktree.branch)?.status
     }
   }
 
@@ -461,6 +484,26 @@ export function activate(context: vscode.ExtensionContext): void {
         await showSummary(node, false, summaryDeps(node))
       }
     }),
+    vscode.commands.registerCommand('worktreeWatcher.suggestNextActions', async (node?: Node) => {
+      if (node?.kind !== 'worktree') {
+        return
+      }
+      const job = await nextActions.ask(node.worktree, () => branchState(node))
+      if (job?.kind === 'failed') {
+        nextActions.clear(node.worktree.absolutePath)
+        void vscode.window.showWarningMessage(`Could not work out next actions for ${worktreeLabel(node.worktree)}: ${job.message}`)
+      }
+    }),
+    vscode.commands.registerCommand('worktreeWatcher.nextActionsRunning', () => undefined),
+    vscode.commands.registerCommand('worktreeWatcher.showNextActions', async (node?: Node) => {
+      if (node?.kind === 'worktree') {
+        await showNextActions(node, {
+          jobs: nextActions,
+          askAgain: () => vscode.commands.executeCommand('worktreeWatcher.suggestNextActions', node),
+          send: (sessionId, instruction) => launcher.open(sessionId, node.worktree.absolutePath, instruction)
+        })
+      }
+    }),
     vscode.commands.registerCommand('worktreeWatcher.whereWasI', () =>
       whereWasI({
         recent: () =>
@@ -613,6 +656,63 @@ async function pickFilter(
     return undefined
   }
   return { kind: 'session', sessionId: picked.session.id, title: titles.get(picked.session.id) }
+}
+
+const ASK_AGAIN: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('refresh'), tooltip: 'Ask again' }
+const DISMISS: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('close'), tooltip: 'Dismiss these suggestions' }
+
+/**
+ * The answer waiting on a row: pick an action and it is typed into the
+ * session that did the work, ready for you to send. Escape leaves the answer
+ * on the row for later; Dismiss clears it; Ask again works it out afresh.
+ */
+async function showNextActions(
+  node: Extract<Node, { kind: 'worktree' }>,
+  deps: {
+    jobs: NextActionJobs
+    askAgain: () => Thenable<unknown>
+    send: (sessionId: string, instruction: string) => Promise<void>
+  }
+): Promise<void> {
+  const key = node.worktree.absolutePath
+  const job = deps.jobs.get(key)
+  if (job?.kind !== 'ready') {
+    return
+  }
+  const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { instruction: string }>()
+  pick.title = `Next for ${worktreeLabel(node.worktree)} · worked out ${describeWhen(job.at, Date.now())}`
+  pick.placeholder = 'Pick one to type it into the session'
+  pick.matchOnDetail = true
+  pick.buttons = [ASK_AGAIN, DISMISS]
+  pick.items = job.actions.map((action, index) => ({
+    label: action.label,
+    description: index === 0 ? 'recommended' : undefined,
+    detail: action.why,
+    instruction: action.instruction
+  }))
+  await new Promise<void>((resolve) => {
+    pick.onDidTriggerButton((button) => {
+      pick.hide()
+      if (button === DISMISS) {
+        deps.jobs.clear(key)
+      } else {
+        void deps.askAgain()
+      }
+    })
+    pick.onDidAccept(() => {
+      const chosen = pick.selectedItems[0]
+      pick.hide()
+      if (chosen) {
+        deps.jobs.clear(key)
+        void deps.send(job.sessionId, chosen.instruction)
+      }
+    })
+    pick.onDidHide(() => {
+      pick.dispose()
+      resolve()
+    })
+    pick.show()
+  })
 }
 
 interface WhereWasIDeps {

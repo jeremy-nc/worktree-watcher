@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.50.1",
+  "version": "0.51.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -86,6 +86,24 @@
         "title": "Open Claude Session",
         "category": "Worktrees",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "worktreeWatcher.suggestNextActions",
+        "title": "Suggest Next Actions",
+        "category": "Worktrees",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "worktreeWatcher.nextActionsRunning",
+        "title": "Working Out Next Actions…",
+        "category": "Worktrees",
+        "icon": "$(loading~spin)"
+      },
+      {
+        "command": "worktreeWatcher.showNextActions",
+        "title": "Show Next Actions",
+        "category": "Worktrees",
+        "icon": "$(lightbulb-autofix)"
       },
       {
         "command": "worktreeWatcher.summariseSession",
@@ -247,6 +265,18 @@
         {
           "command": "worktreeWatcher.summariseSession",
           "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.suggestNextActions",
+          "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.nextActionsRunning",
+          "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.showNextActions",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -295,7 +325,7 @@
         {
           "command": "worktreeWatcher.openPullRequest",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr/",
-          "group": "inline@2"
+          "group": "inline@3"
         },
         {
           "command": "worktreeWatcher.addressBotComments",
@@ -323,9 +353,24 @@
           "group": "inline@0"
         },
         {
+          "command": "worktreeWatcher.suggestNextActions",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /^worktreeWatcher\\.worktree\\.claude(?!.*\\.next-)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "worktreeWatcher.nextActionsRunning",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-running/",
+          "group": "inline@1"
+        },
+        {
+          "command": "worktreeWatcher.showNextActions",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-ready/",
+          "group": "inline@1"
+        },
+        {
           "command": "worktreeWatcher.summariseSession",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree\\.claude/",
-          "group": "inline@1"
+          "group": "inline@2"
         },
         {
           "command": "worktreeWatcher.openInNewWindow",

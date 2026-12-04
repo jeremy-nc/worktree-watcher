@@ -96,9 +96,9 @@ export interface TranscriptReader {
   transcript(sessionId: string): Promise<{ readonly text: string; readonly bytes: number } | undefined>
 }
 
-/** Writes a hand-off note from a digest of a session. */
-export interface SessionSummariser {
-  summarise(prompt: string): Promise<string>
+/** Answers a self-contained prompt with text, headless and with no tools. */
+export interface PromptRunner {
+  run(prompt: string): Promise<string>
 }
 
 /** Keeps `summary.md` in a worktree's metadata directory. */

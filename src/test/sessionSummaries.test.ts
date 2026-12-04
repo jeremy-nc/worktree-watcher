@@ -27,9 +27,9 @@ class FakeReader {
   }
 }
 
-class FakeSummariser {
+class FakeRunner {
   readonly prompts: string[] = []
-  async summarise(prompt: string): Promise<string> {
+  async run(prompt: string): Promise<string> {
     this.prompts.push(prompt)
     return `Nothing needed from you. Summary ${this.prompts.length}.`
   }
@@ -38,14 +38,14 @@ class FakeSummariser {
 describe('SessionSummaries', () => {
   let metadataPath: string
   let reader: FakeReader
-  let summariser: FakeSummariser
+  let summariser: FakeRunner
   let summaries: SessionSummaries
   let worktree: Worktree
 
   beforeEach(async () => {
     metadataPath = await fs.mkdtemp(path.join(os.tmpdir(), 'ww-summary-'))
     reader = new FakeReader()
-    summariser = new FakeSummariser()
+    summariser = new FakeRunner()
     summaries = new SessionSummaries(reader, summariser, new FsSummaryStore(), { windowMs: () => 36 * 3_600_000, now: () => NOW })
     worktree = {
       absolutePath: '/Users/dev/Code/x.worktrees/a',

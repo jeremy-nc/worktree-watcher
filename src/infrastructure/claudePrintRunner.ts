@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 
-import { Logger, SessionSummariser } from '../application/ports'
+import { Logger, PromptRunner } from '../application/ports'
 
-/** A summary is a few thousand tokens in and a paragraph out; this is generous. */
+/** A few thousand tokens in and a paragraph out; this is generous. */
 const TIMEOUT_MS = 180_000
 
 /**
@@ -12,13 +12,6 @@ const TIMEOUT_MS = 180_000
  */
 const SESSION_MARKERS = ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID']
 
-/**
- * Writes summaries with `claude -p`.
- *
- * Headless, with no session recorded and no tools: the prompt already holds
- * every fact, so the model has nothing to look up, and a run that left a
- * transcript behind would show up as a session of its own.
- */
 export interface PrintOptions {
   /** `--model`; empty means the CLI's default. */
   readonly model: string
@@ -26,13 +19,20 @@ export interface PrintOptions {
   readonly effort: string
 }
 
-export class ClaudePrintSummariser implements SessionSummariser {
+/**
+ * Runs prompts with `claude -p`.
+ *
+ * Headless, with no session recorded and no tools: the prompt already holds
+ * every fact, so the model has nothing to look up, and a run that left a
+ * transcript behind would show up as a session of its own.
+ */
+export class ClaudePrintRunner implements PromptRunner {
   constructor(
     private readonly options: () => PrintOptions,
     private readonly logger: Logger
   ) {}
 
-  summarise(prompt: string): Promise<string> {
+  run(prompt: string): Promise<string> {
     const { model, effort } = this.options()
     const args = [
       '-p',
