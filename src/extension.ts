@@ -68,7 +68,7 @@ import { ClaudeTranscriptVerifier } from './infrastructure/claudeTranscriptVerif
 import { PendingSessionStore } from './infrastructure/pendingSessionStore'
 import { FsWorktreeScanner } from './infrastructure/fsWorktreeScanner'
 import { OutputLogger } from './infrastructure/outputLogger'
-import { describeWhen, tildify, worktreeLabel } from './domain/display'
+import { tildify, worktreeLabel } from './domain/display'
 import {
   FilterContext,
   filterDescription,
@@ -495,13 +495,22 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.commands.registerCommand('worktreeWatcher.nextActionsRunning', () => undefined),
-    vscode.commands.registerCommand('worktreeWatcher.showNextActions', async (node?: Node) => {
+    vscode.commands.registerCommand('worktreeWatcher.sendNextAction', async (node?: Node) => {
+      if (node?.kind !== 'nextAction') {
+        return
+      }
+      // The answer is spent once the session acts on one of it.
+      nextActions.clear(node.worktree.absolutePath)
+      await launcher.open(node.sessionId, node.worktree.absolutePath, node.action.instruction)
+    }),
+    vscode.commands.registerCommand('worktreeWatcher.copyNextAction', async (node?: Node) => {
+      if (node?.kind === 'nextAction') {
+        await vscode.env.clipboard.writeText(node.action.instruction)
+      }
+    }),
+    vscode.commands.registerCommand('worktreeWatcher.dismissNextActions', (node?: Node) => {
       if (node?.kind === 'worktree') {
-        await showNextActions(node, {
-          jobs: nextActions,
-          askAgain: () => vscode.commands.executeCommand('worktreeWatcher.suggestNextActions', node),
-          send: (sessionId, instruction) => launcher.open(sessionId, node.worktree.absolutePath, instruction)
-        })
+        nextActions.clear(node.worktree.absolutePath)
       }
     }),
     vscode.commands.registerCommand('worktreeWatcher.whereWasI', () =>
@@ -656,63 +665,6 @@ async function pickFilter(
     return undefined
   }
   return { kind: 'session', sessionId: picked.session.id, title: titles.get(picked.session.id) }
-}
-
-const ASK_AGAIN: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('refresh'), tooltip: 'Ask again' }
-const DISMISS: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('close'), tooltip: 'Dismiss these suggestions' }
-
-/**
- * The answer waiting on a row: pick an action and it is typed into the
- * session that did the work, ready for you to send. Escape leaves the answer
- * on the row for later; Dismiss clears it; Ask again works it out afresh.
- */
-async function showNextActions(
-  node: Extract<Node, { kind: 'worktree' }>,
-  deps: {
-    jobs: NextActionJobs
-    askAgain: () => Thenable<unknown>
-    send: (sessionId: string, instruction: string) => Promise<void>
-  }
-): Promise<void> {
-  const key = node.worktree.absolutePath
-  const job = deps.jobs.get(key)
-  if (job?.kind !== 'ready') {
-    return
-  }
-  const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { instruction: string }>()
-  pick.title = `Next for ${worktreeLabel(node.worktree)} · worked out ${describeWhen(job.at, Date.now())}`
-  pick.placeholder = 'Pick one to type it into the session'
-  pick.matchOnDetail = true
-  pick.buttons = [ASK_AGAIN, DISMISS]
-  pick.items = job.actions.map((action, index) => ({
-    label: action.label,
-    description: index === 0 ? 'recommended' : undefined,
-    detail: action.why,
-    instruction: action.instruction
-  }))
-  await new Promise<void>((resolve) => {
-    pick.onDidTriggerButton((button) => {
-      pick.hide()
-      if (button === DISMISS) {
-        deps.jobs.clear(key)
-      } else {
-        void deps.askAgain()
-      }
-    })
-    pick.onDidAccept(() => {
-      const chosen = pick.selectedItems[0]
-      pick.hide()
-      if (chosen) {
-        deps.jobs.clear(key)
-        void deps.send(job.sessionId, chosen.instruction)
-      }
-    })
-    pick.onDidHide(() => {
-      pick.dispose()
-      resolve()
-    })
-    pick.show()
-  })
 }
 
 interface WhereWasIDeps {

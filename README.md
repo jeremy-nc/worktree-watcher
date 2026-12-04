@@ -136,30 +136,33 @@ redraws as each lands.
 ### Next actions
 
 Rows with a session have a `$(lightbulb)` action that works out up to three
-things to tell that session next, best first, and types the one you pick into
-it, ready to send:
+things to tell that session next, best first, and lists them under the row:
 
 ```
-Next for fix/CONN-1361-… · worked out 2m ago                  [↻] [×]
-  Chase a review on #723                              recommended
-    #723 is open with checks green but still needs an approving review.
-  Rebase #723 once #724 merges
-    #723 is stacked on #724 and must be retargeted to main after it lands.
+fix/CONN-1361-…  ·  draft #723  ·  3 next actions                   [×]
+  ★ Chase a review on #723          Checks are green; it needs an approval   [send]
+  • Rebase #723 once #724 merges    It must retarget to main after #724      [send]
+  • Recheck #723 for new comments   #724's last round found real issues      [send]
+  × Dismiss all
 ```
+
+Hover an action to see the instruction it types. The send button types it
+into the worktree's session, ready for you to send, and clears the list,
+since the session is about to move on. **Dismiss all**, or the `×` on the
+worktree row, rejects them all; **Suggest Next Actions** in the row's menu
+asks again.
 
 A headless `claude -p` gets the same digest as a summary, focused on the
 branch, plus where the branch stands now: uncommitted files, unpushed
 commits, pull request state, checks, review, unresolved bot threads and the
 latest TeamCity build. It answers with JSON, so each action carries a label,
-a reason and the instruction that gets typed in.
+a reason and the instruction.
 
 It runs in the background and nothing pops up. While it works the row's
-button is a spinner and the row says `working out next…`; when it is done the
-row shows the top suggestion, `next: Chase a review on #723`, and the button
-opens the picker. Several rows can be working at once; two run at a time and
-the rest queue. Asking again on a row replaces its earlier ask, and an older
-answer that arrives late is dropped. Escape leaves the answer on the row,
-`×` clears it, `↻` asks again.
+button is a spinner and the row says `working out next…`. Several rows can
+be working at once; two run at a time and the rest queue. Asking again on a
+row replaces its earlier ask, and an older answer that arrives late is
+dropped.
 
 ### Summarise
 

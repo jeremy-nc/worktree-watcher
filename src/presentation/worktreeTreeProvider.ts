@@ -2,6 +2,7 @@ import * as os from 'node:os'
 import * as vscode from 'vscode'
 
 import { NextActionsJob } from '../application/nextActionJobs'
+import { NextAction } from '../domain/nextActions'
 import { SessionTitleReader } from '../application/ports'
 import { State, WorktreeStore } from '../application/worktreeStore'
 import {
@@ -56,6 +57,15 @@ export interface PullRequestLookup {
 export type Node =
   | { readonly kind: 'repository'; readonly repository: Repository }
   | { readonly kind: 'worktree'; readonly repository: Repository; readonly worktree: Worktree }
+  | {
+      readonly kind: 'nextAction'
+      readonly repository: Repository
+      readonly worktree: Worktree
+      readonly sessionId: string
+      readonly action: NextAction
+      readonly recommended: boolean
+    }
+  | { readonly kind: 'dismissNextActions'; readonly repository: Repository; readonly worktree: Worktree }
 
 /**
  * Thin mapping from domain objects onto TreeItem. All wording and ordering comes
@@ -117,6 +127,12 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
+    if (node.kind === 'nextAction') {
+      return this.nextActionItem(node)
+    }
+    if (node.kind === 'dismissNextActions') {
+      return dismissNextActionsItem(node)
+    }
     return node.kind === 'repository' ? this.repositoryItem(node) : this.worktreeItem(node)
   }
 
@@ -140,6 +156,21 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
         )
         .sort(catchingUp ? compareByLastTouched : compareWorktrees)
         .map((worktree) => ({ kind: 'worktree', repository, worktree }))
+    }
+    if (node.kind === 'worktree') {
+      const job = this.nextActions.get(node.worktree.absolutePath)
+      if (job?.kind !== 'ready') {
+        return []
+      }
+      const actions: Node[] = job.actions.map((action, index) => ({
+        kind: 'nextAction',
+        repository: node.repository,
+        worktree: node.worktree,
+        sessionId: job.sessionId,
+        action,
+        recommended: index === 0
+      }))
+      return [...actions, { kind: 'dismissNextActions', repository: node.repository, worktree: node.worktree }]
     }
     return []
   }
@@ -267,7 +298,27 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
   }
 
   getParent(node: Node): Node | undefined {
+    if (node.kind === 'nextAction' || node.kind === 'dismissNextActions') {
+      return { kind: 'worktree', repository: node.repository, worktree: node.worktree }
+    }
     return node.kind === 'worktree' ? { kind: 'repository', repository: node.repository } : undefined
+  }
+
+  /** One suggested action under its worktree; the send button types it into the session. */
+  private nextActionItem(node: Extract<Node, { kind: 'nextAction' }>): vscode.TreeItem {
+    const item = new vscode.TreeItem(node.action.label, vscode.TreeItemCollapsibleState.None)
+    item.id = `${node.worktree.absolutePath}#next:${node.action.label}`
+    item.description = node.action.why
+    item.iconPath = new vscode.ThemeIcon(node.recommended ? 'star-full' : 'circle-small', new vscode.ThemeColor('charts.yellow'))
+    const tooltip = new vscode.MarkdownString()
+    if (node.action.why) {
+      tooltip.appendMarkdown(`${node.action.why}\n\n`)
+    }
+    tooltip.appendMarkdown('**Types into the session:**\n\n')
+    tooltip.appendText(node.action.instruction)
+    item.tooltip = tooltip
+    item.contextValue = 'worktreeWatcher.nextAction'
+    return item
   }
 
   private repositoryItem(node: Extract<Node, { kind: 'repository' }>): vscode.TreeItem {
@@ -298,6 +349,10 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
       vscode.TreeItemCollapsibleState.None
     )
     item.id = worktree.absolutePath
+    const nextActions = this.nextActions.get(worktree.absolutePath)
+    if (nextActions?.kind === 'ready') {
+      item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded
+    }
     const pullRequest = this.pullRequestFor(node.repository, worktree)
     // The activity word alone, with no elapsed time: nothing re-renders on a
     // timer, so a duration here would freeze and start lying.
@@ -305,7 +360,6 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     const branchBuilds = worktree.isMain
       ? undefined
       : this.builds.find(node.repository.name, worktree.branch)
-    const nextActions = this.nextActions.get(worktree.absolutePath)
     item.description = [
       worktreeDescription(worktree, this.home),
       pullRequest && pullRequestSummary(pullRequest),
@@ -334,7 +388,7 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
       pullRequest?.state === 'draft' && botThreadsSummary(pullRequest, this.extraBotLogins())
     const withBots = addressable ? `${withBuild}.bots` : withBuild
     // `.next-running` and `.next-ready` swap the next-action button for a
-    // spinner or for the one that opens the waiting answer.
+    // spinner, or for dismissing the actions listed under the row.
     item.contextValue =
       nextActions?.kind === 'running' || nextActions?.kind === 'ready' ? `${withBots}.next-${nextActions.kind}` : withBots
 
@@ -344,12 +398,25 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
   }
 }
 
+function dismissNextActionsItem(node: Extract<Node, { kind: 'dismissNextActions' }>): vscode.TreeItem {
+  const item = new vscode.TreeItem('Dismiss all', vscode.TreeItemCollapsibleState.None)
+  item.id = `${node.worktree.absolutePath}#next:dismiss`
+  item.iconPath = new vscode.ThemeIcon('close')
+  item.tooltip = 'Clear these suggestions without sending any'
+  item.command = {
+    command: 'worktreeWatcher.dismissNextActions',
+    title: 'Dismiss Next Actions',
+    arguments: [{ kind: 'worktree', repository: node.repository, worktree: node.worktree }]
+  }
+  return item
+}
+
 function nextActionsSummary(job: NextActionsJob | undefined): string | undefined {
   if (job?.kind === 'running') {
     return 'working out next…'
   }
   if (job?.kind === 'ready') {
-    return `next: ${job.actions[0].label}`
+    return job.actions.length === 1 ? '1 next action' : `${job.actions.length} next actions`
   }
   return undefined
 }

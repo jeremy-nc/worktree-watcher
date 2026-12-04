@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.51.0",
+  "version": "0.52.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -100,10 +100,21 @@
         "icon": "$(loading~spin)"
       },
       {
-        "command": "worktreeWatcher.showNextActions",
-        "title": "Show Next Actions",
+        "command": "worktreeWatcher.sendNextAction",
+        "title": "Type Into Claude Session",
         "category": "Worktrees",
-        "icon": "$(lightbulb-autofix)"
+        "icon": "$(send)"
+      },
+      {
+        "command": "worktreeWatcher.copyNextAction",
+        "title": "Copy Instruction",
+        "category": "Worktrees"
+      },
+      {
+        "command": "worktreeWatcher.dismissNextActions",
+        "title": "Dismiss Next Actions",
+        "category": "Worktrees",
+        "icon": "$(close)"
       },
       {
         "command": "worktreeWatcher.summariseSession",
@@ -275,7 +286,15 @@
           "when": "false"
         },
         {
-          "command": "worktreeWatcher.showNextActions",
+          "command": "worktreeWatcher.sendNextAction",
+          "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.copyNextAction",
+          "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.dismissNextActions",
           "when": "false"
         }
       ],
@@ -363,9 +382,34 @@
           "group": "inline@1"
         },
         {
-          "command": "worktreeWatcher.showNextActions",
+          "command": "worktreeWatcher.dismissNextActions",
           "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-ready/",
           "group": "inline@1"
+        },
+        {
+          "command": "worktreeWatcher.suggestNextActions",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-ready/",
+          "group": "3_claude@2"
+        },
+        {
+          "command": "worktreeWatcher.dismissNextActions",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-ready/",
+          "group": "3_claude@3"
+        },
+        {
+          "command": "worktreeWatcher.sendNextAction",
+          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction",
+          "group": "inline@0"
+        },
+        {
+          "command": "worktreeWatcher.sendNextAction",
+          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction",
+          "group": "1_send@0"
+        },
+        {
+          "command": "worktreeWatcher.copyNextAction",
+          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction",
+          "group": "1_send@1"
         },
         {
           "command": "worktreeWatcher.summariseSession",
