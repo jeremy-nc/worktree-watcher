@@ -216,12 +216,8 @@ export class ClaudeCodeLauncher {
     const title = await this.transcripts.title(sessionId)
     this.logger.info(`tab title for session: ${title ?? '<none yet>'}`)
 
-    // With text to type in, go straight to the open command: focusing a tab
-    // would leave the prompt behind, and Claude Code activates an already-open
-    // session rather than duplicating it.
     if (prompt !== undefined) {
-      await vscode.commands.executeCommand(OPEN_SESSION_COMMAND, sessionId, prompt)
-      await this.focusInputOf(title)
+      await this.openWithPrompt(sessionId, title, settleMs, prompt)
       return
     }
 
@@ -277,6 +273,29 @@ export class ClaudeCodeLauncher {
    * the match is on the transcript's `ai-title` — which is exactly what the tab
    * is labelled.
    */
+  /**
+   * Claude Code types a prompt in only when it opens a new tab for the
+   * session; for one already open it drops the prompt and says so, and no
+   * command types into an open chat. So an open session gets the prompt on
+   * the clipboard and its tab brought forward, ready to paste.
+   */
+  private async openWithPrompt(sessionId: string, title: string | undefined, settleMs: number, prompt: string): Promise<void> {
+    if (title && (await this.waitForTab(title, settleMs))) {
+      await vscode.env.clipboard.writeText(prompt)
+      const focused = await this.focusExistingTab(title)
+      if (focused) {
+        await this.focusInput()
+      }
+      this.logger.info('session already open; prompt copied for pasting')
+      void vscode.window.showInformationMessage(
+        `"${title}" is already open, and Claude Code only lets other extensions type into a session it is opening. The instruction is on the clipboard: paste it with ⌘V and press Enter.`
+      )
+      return
+    }
+    await vscode.commands.executeCommand(OPEN_SESSION_COMMAND, sessionId, prompt)
+    await this.focusInputOf(title)
+  }
+
   private async focusExistingTab(title: string): Promise<boolean> {
     for (const group of vscode.window.tabGroups.all) {
       const index = group.tabs.findIndex((tab) => isClaudeTab(tab) && tab.label === title)

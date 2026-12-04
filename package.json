@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.52.0",
+  "version": "0.52.1",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -344,7 +344,7 @@
         {
           "command": "worktreeWatcher.openPullRequest",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr/",
-          "group": "inline@3"
+          "group": "inline@5"
         },
         {
           "command": "worktreeWatcher.addressBotComments",
@@ -369,22 +369,22 @@
         {
           "command": "worktreeWatcher.openClaudeSession",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree\\.claude/",
-          "group": "inline@0"
+          "group": "inline@1"
         },
         {
           "command": "worktreeWatcher.suggestNextActions",
           "when": "view == worktreeWatcher.tree && viewItem =~ /^worktreeWatcher\\.worktree\\.claude(?!.*\\.next-)/",
-          "group": "inline@1"
+          "group": "inline@2"
         },
         {
           "command": "worktreeWatcher.nextActionsRunning",
           "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-running/",
-          "group": "inline@1"
+          "group": "inline@2"
         },
         {
           "command": "worktreeWatcher.dismissNextActions",
           "when": "view == worktreeWatcher.tree && viewItem =~ /\\.next-ready/",
-          "group": "inline@1"
+          "group": "inline@2"
         },
         {
           "command": "worktreeWatcher.suggestNextActions",
@@ -414,7 +414,7 @@
         {
           "command": "worktreeWatcher.summariseSession",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree\\.claude/",
-          "group": "inline@2"
+          "group": "inline@3"
         },
         {
           "command": "worktreeWatcher.openInNewWindow",
@@ -484,7 +484,7 @@
         {
           "command": "worktreeWatcher.triggerDeploy",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree(\\.|$)/ && config.worktreeWatcher.teamCity.enabled",
-          "group": "inline@1"
+          "group": "inline@4"
         },
         {
           "command": "worktreeWatcher.triggerDeploy",
