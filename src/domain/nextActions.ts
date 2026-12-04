@@ -14,8 +14,11 @@ export interface NextAction {
   readonly label: string
   /** One sentence on why this is worth doing now. */
   readonly why: string
-  /** What gets typed into the session, written as the engineer to Claude. */
-  readonly instruction: string
+  /**
+   * What gets typed into the session, written as the engineer to Claude.
+   * Absent for something only the engineer can do, such as talking to a person.
+   */
+  readonly instruction?: string
 }
 
 /** Where the branch stands right now, beyond what the transcript says. */
@@ -36,9 +39,9 @@ export function nextActionsPrompt(digest: SessionDigest, state: BranchState): st
   return [
     'You help an engineer decide what their Claude Code session should do next on one branch.',
     `Suggest between one and ${MAX_NEXT_ACTIONS} next actions for the branch in focus, best first. Each must move this branch forward from where it stands now; skip anything already done.`,
-    'Each action is an instruction the engineer will send to the Claude session that did this work, so it must be something that session can carry out, or a decision it needs from them phrased as the go-ahead for one option.',
+    'Most actions are an instruction the engineer will send to the Claude session that did this work: something that session can carry out, or a decision it needs from them phrased as the go-ahead for one option. An action only the engineer can do, such as asking a person for a review or approving something themselves, has no instruction.',
     'Prefer what the facts point to: an open question to answer, failing checks to fix, bot or reviewer comments to address, unpushed work to push, a draft ready to mark ready, or a stack to rebase.',
-    'Answer with only a JSON array, no prose and no code fence. Each element: {"label": "imperative, at most 7 words", "why": "one short sentence", "instruction": "what the engineer types to Claude, first person, one to three sentences"}.',
+    'Answer with only a JSON array, no prose and no code fence. Each element: {"label": "imperative, at most 7 words", "why": "one short sentence", "instruction": "what the engineer types to Claude, first person, one to three sentences"}, leaving out "instruction" for an action only the engineer can do.',
     'Refer to pull requests as #723 and branches by their ticket. No brackets in any text.',
     '',
     'Branch now:',
@@ -73,7 +76,7 @@ export function describeState(state: BranchState): string[] {
 
 /**
  * The actions in the model's answer, tolerating a code fence or stray prose
- * around the array; anything that is not a usable action is dropped.
+ * around the array; an entry with no label is dropped.
  */
 export function parseNextActions(answer: string): NextAction[] {
   const start = answer.indexOf('[')
@@ -95,13 +98,12 @@ export function parseNextActions(answer: string): NextAction[] {
       (entry): entry is NextAction =>
         typeof entry === 'object' &&
         entry !== null &&
-        isText((entry as NextAction).label) &&
-        isText((entry as NextAction).instruction)
+        isText((entry as NextAction).label)
     )
     .map((entry) => ({
       label: entry.label.trim(),
       why: isText(entry.why) ? entry.why.trim() : '',
-      instruction: entry.instruction.trim()
+      ...(isText(entry.instruction) && { instruction: entry.instruction.trim() })
     }))
     .slice(0, MAX_NEXT_ACTIONS)
 }

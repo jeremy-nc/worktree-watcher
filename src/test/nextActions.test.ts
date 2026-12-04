@@ -15,9 +15,15 @@ describe('parseNextActions', () => {
     assert.deepEqual(parseNextActions('Here you go:\n```json\n' + JSON.stringify([ACTION]) + '\n```'), [ACTION])
   })
 
-  it('drops entries without a label or instruction, and keeps at most three', () => {
-    const answer = JSON.stringify([{ label: 'No instruction' }, ACTION, ACTION, ACTION, ACTION, { instruction: 'No label' }])
+  it('drops entries without a label, and keeps at most three', () => {
+    const answer = JSON.stringify([{ instruction: 'No label' }, ACTION, ACTION, ACTION, ACTION])
     assert.equal(parseNextActions(answer).length, 3)
+  })
+
+  it('keeps an action for the engineer alone, with no instruction to type', () => {
+    assert.deepEqual(parseNextActions(JSON.stringify([{ label: 'Ask Ben to re-approve #724', why: 'It blocks #723.' }])), [
+      { label: 'Ask Ben to re-approve #724', why: 'It blocks #723.' }
+    ])
   })
 
   it('tolerates a missing reason', () => {

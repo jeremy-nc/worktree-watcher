@@ -496,7 +496,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('worktreeWatcher.nextActionsRunning', () => undefined),
     vscode.commands.registerCommand('worktreeWatcher.sendNextAction', async (node?: Node) => {
-      if (node?.kind !== 'nextAction') {
+      if (node?.kind !== 'nextAction' || !node.action.instruction) {
         return
       }
       // The answer is spent once the session acts on one of it.
@@ -504,7 +504,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await launcher.open(node.sessionId, node.worktree.absolutePath, node.action.instruction)
     }),
     vscode.commands.registerCommand('worktreeWatcher.copyNextAction', async (node?: Node) => {
-      if (node?.kind === 'nextAction') {
+      if (node?.kind === 'nextAction' && node.action.instruction) {
         await vscode.env.clipboard.writeText(node.action.instruction)
       }
     }),

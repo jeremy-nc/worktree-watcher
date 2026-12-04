@@ -146,7 +146,9 @@ fix/CONN-1361-…  ·  draft #723  ·  3 next actions                   [×]
   × Dismiss all
 ```
 
-Hover an action to see the instruction it types. The send button types it
+Hover an action to see the instruction it types. An action only you can do,
+such as asking a person for a review, shows a person icon and has no send
+button. The send button types it
 into the worktree's session, ready for you to send, and clears the list,
 since the session is about to move on.
 

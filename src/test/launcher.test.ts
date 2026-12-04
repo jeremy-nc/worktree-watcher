@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { claimsPending, isFolderOpen, PendingSession } from '../domain/handoff'
+import { claimsPending, isFolderOpen, PendingSession, pickTabLabel, tabLabelMatches } from '../domain/handoff'
 
 const WORKTREE = '/Users/x/Code/repo.worktrees/chore/thing'
 
@@ -44,5 +44,42 @@ describe('claimsPending', () => {
 
   it('expires rather than firing at a window opened much later', () => {
     assert.equal(claimsPending(pending(1_000), [WORKTREE], 1_000 + 3 * 60_000), false)
+  })
+})
+
+describe('tabLabelMatches', () => {
+  const TITLE = 'CONN board ticket for investigation and solution planning'
+
+  it('matches the full title', () => {
+    assert.equal(tabLabelMatches(TITLE, TITLE), true)
+  })
+
+  it('matches the shortened label Claude Code gives a long title', () => {
+    assert.equal(tabLabelMatches('CONN board ticket for in…', TITLE), true)
+  })
+
+  it('does not match a shortened label of a different title', () => {
+    assert.equal(tabLabelMatches('CONN board current sprint', TITLE), false)
+    assert.equal(tabLabelMatches('Agency reconz data missi…', TITLE), false)
+  })
+
+  it('does not match a bare ellipsis', () => {
+    assert.equal(tabLabelMatches('…', TITLE), false)
+  })
+})
+
+describe('pickTabLabel', () => {
+  const TITLE = 'CONN board ticket for investigation and solution planning'
+
+  it('picks the shortened label when it is the only one that fits', () => {
+    assert.equal(pickTabLabel(['CONN board current sprint', 'CONN board ticket for in…', 'Claude Code'], TITLE), 'CONN board ticket for in…')
+  })
+
+  it('prefers an exact label', () => {
+    assert.equal(pickTabLabel(['CONN board…', TITLE], TITLE), TITLE)
+  })
+
+  it('picks none when two shortened labels could both be it', () => {
+    assert.equal(pickTabLabel(['CONN board ticket for in…', 'CONN board…'], TITLE), undefined)
   })
 })

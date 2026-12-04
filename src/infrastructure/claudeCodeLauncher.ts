@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 
 import { ActivityReader, Logger } from '../application/ports'
-import { isFolderOpen } from '../domain/handoff'
+import { isFolderOpen, pickTabLabel } from '../domain/handoff'
 import { ClaudeTranscriptVerifier } from './claudeTranscriptVerifier'
 import { PendingSessionStore } from './pendingSessionStore'
 
@@ -193,7 +193,11 @@ export class ClaudeCodeLauncher {
 
   private async waitForActiveTab(title: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
-    while (vscode.window.tabGroups.activeTabGroup.activeTab?.label !== title) {
+    const active = (): boolean => {
+      const tab = vscode.window.tabGroups.activeTabGroup.activeTab
+      return tab !== undefined && isClaudeTab(tab) && tab === claudeTabTitled(title)
+    }
+    while (!active()) {
       if (Date.now() >= deadline) {
         return false
       }
@@ -318,7 +322,7 @@ export class ClaudeCodeLauncher {
 
   private async focusExistingTab(title: string): Promise<boolean> {
     for (const group of vscode.window.tabGroups.all) {
-      const index = group.tabs.findIndex((tab) => isClaudeTab(tab) && tab.label === title)
+      const index = group.tabs.findIndex((tab) => tab === claudeTabTitled(title))
       if (index < 0) {
         continue
       }
@@ -360,13 +364,13 @@ function tabWithLabel(title: string): boolean {
 }
 
 function claudeTabTitled(title: string): vscode.Tab | undefined {
-  for (const group of vscode.window.tabGroups.all) {
-    const tab = group.tabs.find((candidate) => isClaudeTab(candidate) && candidate.label === title)
-    if (tab) {
-      return tab
-    }
-  }
-  return undefined
+  const tabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs.filter(isClaudeTab))
+  const label = pickTabLabel(
+    tabs.map((tab) => tab.label),
+    title
+  )
+  const matching = tabs.filter((tab) => tab.label === label)
+  return label !== undefined && matching.length === 1 ? matching[0] : undefined
 }
 
 function isClaudeTab(tab: vscode.Tab): boolean {

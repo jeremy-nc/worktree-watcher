@@ -309,15 +309,22 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     const item = new vscode.TreeItem(node.action.label, vscode.TreeItemCollapsibleState.None)
     item.id = `${node.worktree.absolutePath}#next:${node.action.label}`
     item.description = node.action.why
-    item.iconPath = new vscode.ThemeIcon(node.recommended ? 'star-full' : 'circle-small', new vscode.ThemeColor('charts.yellow'))
+    item.iconPath = node.action.instruction
+      ? new vscode.ThemeIcon(node.recommended ? 'star-full' : 'circle-small', new vscode.ThemeColor('charts.yellow'))
+      : new vscode.ThemeIcon('person', new vscode.ThemeColor('charts.yellow'))
     const tooltip = new vscode.MarkdownString()
     if (node.action.why) {
       tooltip.appendMarkdown(`${node.action.why}\n\n`)
     }
-    tooltip.appendMarkdown('**Types into the session:**\n\n')
-    tooltip.appendText(node.action.instruction)
+    if (node.action.instruction) {
+      tooltip.appendMarkdown('**Types into the session:**\n\n')
+      tooltip.appendText(node.action.instruction)
+    } else {
+      tooltip.appendMarkdown('_For you to do; nothing to type into the session._')
+    }
     item.tooltip = tooltip
-    item.contextValue = 'worktreeWatcher.nextAction'
+    // `.promptable` is what shows the send button: an action for you alone has nothing to send.
+    item.contextValue = node.action.instruction ? 'worktreeWatcher.nextAction.promptable' : 'worktreeWatcher.nextAction'
     return item
   }
 

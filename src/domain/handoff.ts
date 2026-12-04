@@ -52,3 +52,30 @@ export function claimsPending(
   }
   return isFolderOpen(pending.worktreePath, folders)
 }
+
+const ELLIPSIS = '…'
+
+/**
+ * Whether a Claude tab's label is this session's title. Claude Code shortens
+ * a long title to its first characters and an ellipsis, so a shortened label
+ * matches any title it is the start of.
+ */
+export function tabLabelMatches(label: string, title: string): boolean {
+  if (label === title) {
+    return true
+  }
+  return label.endsWith(ELLIPSIS) && label.length > 1 && title.startsWith(label.slice(0, -ELLIPSIS.length))
+}
+
+/**
+ * The one label that is this session's tab: an exact match first, otherwise a
+ * shortened one, but only when no other shortened label could be it too —
+ * two sessions sharing an opening would otherwise be confused.
+ */
+export function pickTabLabel(labels: readonly string[], title: string): string | undefined {
+  if (labels.includes(title)) {
+    return title
+  }
+  const shortened = labels.filter((label) => tabLabelMatches(label, title))
+  return shortened.length === 1 ? shortened[0] : undefined
+}

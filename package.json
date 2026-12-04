@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.53.0",
+  "version": "0.53.1",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -398,17 +398,17 @@
         },
         {
           "command": "worktreeWatcher.sendNextAction",
-          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction",
+          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction.promptable",
           "group": "inline@0"
         },
         {
           "command": "worktreeWatcher.sendNextAction",
-          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction",
+          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction.promptable",
           "group": "1_send@0"
         },
         {
           "command": "worktreeWatcher.copyNextAction",
-          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction",
+          "when": "view == worktreeWatcher.tree && viewItem == worktreeWatcher.nextAction.promptable",
           "group": "1_send@1"
         },
         {
