@@ -44,7 +44,7 @@ describe('nextActionsPrompt', () => {
   beforeEach(() => {
     const state: BranchState = {
       dirtyFiles: 0,
-      unpushedCommits: 2,
+      sync: { kind: 'no-remote-branch', unpushed: 2 },
       pullRequest: { number: 723, state: 'draft', checks: 'pending', review: 'review-required', botThreads: 1 },
       build: 'failure'
     }
@@ -62,7 +62,7 @@ describe('nextActionsPrompt', () => {
   })
 
   it("gives the branch's state and the session's facts", () => {
-    assert.match(prompt, /commits not pushed: 2/)
+    assert.match(prompt, /compared with the remote branch: the branch has never been pushed; 2 commits exist only here/)
     assert.match(prompt, /pull request #723: draft/)
     assert.match(prompt, /unresolved bot review threads: 1/)
     assert.match(prompt, /latest TeamCity build: failure/)

@@ -7,6 +7,7 @@ import { ClaudeSession, Scan } from '../domain/model'
 import { BranchRef, PullRequest } from '../domain/pullRequest'
 import { PullRequestSidecar } from '../domain/pullRequestSidecar'
 import { SummaryRecord } from '../domain/sessionDigest'
+import { BranchSync } from '../domain/branchSync'
 import { WorktreeStatus } from '../domain/removal'
 import { Activity } from '../domain/activity'
 import { ReviewScope } from '../domain/reviewRequests'
@@ -94,6 +95,11 @@ export interface PullRequestSource {
 /** Reads a session's whole transcript, for a digest to be taken from. */
 export interface TranscriptReader {
   transcript(sessionId: string): Promise<{ readonly text: string; readonly bytes: number } | undefined>
+}
+
+/** Compares a worktree's branch with the same branch on the remote. */
+export interface BranchSyncReader {
+  sync(worktreePath: string, branch: string): Promise<BranchSync | undefined>
 }
 
 /** Answers a self-contained prompt with text, headless and with no tools. */

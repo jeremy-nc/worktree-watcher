@@ -16,6 +16,7 @@ import { SessionSummaries } from './application/sessionSummaries'
 import { focusOn, summaryFooter, SummaryRecord } from './domain/sessionDigest'
 import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
 import { ClaudePrintRunner } from './infrastructure/claudePrintRunner'
+import { GitBranchSync } from './infrastructure/gitBranchSync'
 import { FsSummaryStore } from './infrastructure/fsSummaryStore'
 import { FsPullRequestSidecarWriter } from './infrastructure/fsPullRequestSidecarWriter'
 import { GhPullRequestSource } from './infrastructure/ghPullRequestSource'
@@ -176,6 +177,7 @@ export function activate(context: vscode.ExtensionContext): void {
   )
 
   const remover = new GitWorktreeRemover()
+  const branchSync = new GitBranchSync()
   const activities = new ActivityStore(
     new TranscriptActivityReader(transcriptIndex),
     new VscodeDirectoryWatcher(),
@@ -267,11 +269,15 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   const branchState = async (node: Extract<Node, { kind: 'worktree' }>): Promise<BranchState> => {
-    const status = await remover.status(node.worktree.absolutePath).catch(() => undefined)
+    const { branch, absolutePath } = node.worktree
+    const [status, sync] = await Promise.all([
+      remover.status(absolutePath).catch(() => undefined),
+      branch ? branchSync.sync(absolutePath, branch).catch(() => undefined) : undefined
+    ])
     const pullRequest = provider.pullRequestFor(node.repository, node.worktree)
     return {
       dirtyFiles: status?.dirtyFiles,
-      unpushedCommits: status?.unpushedCommits,
+      sync,
       ...(pullRequest && {
         pullRequest: {
           number: pullRequest.number,

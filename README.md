@@ -163,10 +163,17 @@ worktree row, rejects them all; **Suggest Next Actions** in the row's menu
 asks again.
 
 A headless `claude -p` gets the same digest as a summary, focused on the
-branch, plus where the branch stands now: uncommitted files, unpushed
-commits, pull request state, checks, review, unresolved bot threads and the
+branch, plus where the branch stands now: uncommitted files, how the branch
+compares with the remote, pull request state, checks, review, unresolved bot threads and the
 latest TeamCity build. It answers with JSON, so each action carries a label,
 a reason and the instruction.
+
+The comparison with the remote fetches the branch first and matches commits
+by their change, not their id. A branch rebased and force-pushed elsewhere,
+by gh-stack for example, leaves the worktree holding the same changes under
+old ids; counted by id they look unpushed, and pushing them would undo the
+rebase. They are reported as an out-of-date copy instead, alongside genuinely
+unpushed, behind and diverged branches.
 
 It runs in the background and nothing pops up. While it works the row's
 button is a spinner and the row says `working out next…`. Several rows can

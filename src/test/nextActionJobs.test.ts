@@ -55,7 +55,7 @@ describe('NextActionJobs', () => {
     let whileRunning: NextActionsJob | undefined
 
     beforeEach(async () => {
-      const asked = jobs.ask(worktree('a'), async () => ({ unpushedCommits: 2 }))
+      const asked = jobs.ask(worktree('a'), async () => ({ dirtyFiles: 2 }))
       whileRunning = jobs.get(worktree('a').absolutePath)
       await settle()
       runner.answer(0)
@@ -67,7 +67,7 @@ describe('NextActionJobs', () => {
       assert.equal(settled?.kind, 'ready')
       assert.deepEqual(jobs.get(worktree('a').absolutePath), settled)
       assert.equal((settled as { sessionId: string }).sessionId, 'session-a')
-      assert.match(runner.prompts[0], /commits not pushed: 2/)
+      assert.match(runner.prompts[0], /uncommitted files: 2/)
     })
   })
 

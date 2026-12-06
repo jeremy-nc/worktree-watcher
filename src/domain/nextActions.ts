@@ -3,6 +3,7 @@
  * worked out from what the session did and where the branch stands now.
  * Pure — facts come in, a prompt goes out, and the model's answer is parsed.
  */
+import { BranchSync, describeSync } from './branchSync'
 import { BuildStatus } from './build'
 import { CheckState, PullRequestState, ReviewDecision } from './pullRequest'
 import { digestFacts, SessionDigest } from './sessionDigest'
@@ -24,7 +25,7 @@ export interface NextAction {
 /** Where the branch stands right now, beyond what the transcript says. */
 export interface BranchState {
   readonly dirtyFiles?: number
-  readonly unpushedCommits?: number
+  readonly sync?: BranchSync
   readonly pullRequest?: {
     readonly number: number
     readonly state: PullRequestState
@@ -41,6 +42,8 @@ export function nextActionsPrompt(digest: SessionDigest, state: BranchState): st
     `Suggest between one and ${MAX_NEXT_ACTIONS} next actions for the branch in focus, best first. Each must move this branch forward from where it stands now; skip anything already done.`,
     'Most actions are an instruction the engineer will send to the Claude session that did this work: something that session can carry out, or a decision it needs from them phrased as the go-ahead for one option. An action only the engineer can do, such as asking a person for a review or approving something themselves, has no instruction.',
     'Prefer what the facts point to: an open question to answer, failing checks to fix, bot or reviewer comments to address, unpushed work to push, a draft ready to mark ready, or a stack to rebase.',
+    'Suggest pushing only when the comparison with the remote branch says commits here are not on the remote. When it says the local copy is only out of date, the action, if any, is to bring the worktree up to date with the remote, never to push.',
+    'Each "why" says what is true now in plain words a person can check, not a git count: name the commits or changes it is about.',
     'Answer with only a JSON array, no prose and no code fence. Each element: {"label": "imperative, at most 7 words", "why": "one short sentence", "instruction": "what the engineer types to Claude, first person, one to three sentences"}, leaving out "instruction" for an action only the engineer can do.',
     'Refer to pull requests as #723 and branches by their ticket. No brackets in any text.',
     '',
@@ -56,8 +59,8 @@ export function describeState(state: BranchState): string[] {
   if (state.dirtyFiles !== undefined) {
     lines.push(`- uncommitted files: ${state.dirtyFiles}`)
   }
-  if (state.unpushedCommits !== undefined) {
-    lines.push(`- commits not pushed: ${state.unpushedCommits}`)
+  if (state.sync) {
+    lines.push(`- compared with the remote branch: ${describeSync(state.sync)}`)
   }
   const pullRequest = state.pullRequest
   if (pullRequest) {
