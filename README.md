@@ -133,6 +133,20 @@ there is none. Enter opens the session. The row's book shows the full note. The 
 the title writes the missing notes one by one, with progress and a cancel, and
 redraws as each lands.
 
+### The focused Claude tab's worktrees
+
+When a Claude chat open as an editor tab is the one you are looking at, the
+rows of every worktree its session is recorded in, across repositories, get
+a subtle mark: the label takes the theme's highlight colour and a `●` sits at
+the end. Nothing moves or scrolls. Clicking into a file or this panel keeps
+the mark while the chat is still showing in its group.
+
+The tab is matched to its session by title, including the shortened label
+Claude Code gives a long one; a label that fits two sessions, or an untitled
+new chat, marks nothing. Chats in the sidebar are invisible to other
+extensions, so only editor tabs count. Titles are cached and read again when
+the worktrees change or a tab matches nothing known.
+
 ### Next actions
 
 Rows with a session have a `$(lightbulb)` action that works out up to three

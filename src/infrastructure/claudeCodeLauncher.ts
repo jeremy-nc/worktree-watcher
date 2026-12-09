@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 
 import { ActivityReader, Logger } from '../application/ports'
 import { isFolderOpen, pickTabLabel } from '../domain/handoff'
+import { isClaudeTab } from './claudeTabs'
 import { ClaudeTranscriptVerifier } from './claudeTranscriptVerifier'
 import { PendingSessionStore } from './pendingSessionStore'
 
@@ -36,7 +37,6 @@ const ACTIVE_TAB_TIMEOUT_MS = 1_500
 const ACTIVE_TAB_POLL_MS = 50
 
 /** Webview view type of a Claude Code conversation tab. */
-const CLAUDE_PANEL_VIEW_TYPE = 'claudeVSCodePanel'
 
 /** `openEditorAtIndex` acts on the active group, so the group is focused first. */
 const GROUP_FOCUS_COMMANDS = [
@@ -373,12 +373,6 @@ function claudeTabTitled(title: string): vscode.Tab | undefined {
   return label !== undefined && matching.length === 1 ? matching[0] : undefined
 }
 
-function isClaudeTab(tab: vscode.Tab): boolean {
-  return (
-    tab.input instanceof vscode.TabInputWebview &&
-    tab.input.viewType.includes(CLAUDE_PANEL_VIEW_TYPE)
-  )
-}
 
 /** Claude tabs currently open, for diagnosing a duplicate. */
 function describeTabs(): string {

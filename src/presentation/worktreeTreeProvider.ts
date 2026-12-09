@@ -2,6 +2,7 @@ import * as os from 'node:os'
 import * as vscode from 'vscode'
 
 import { NextActionsJob } from '../application/nextActionJobs'
+import { rowUri } from './focusedSessionDecorations'
 import { NextAction } from '../domain/nextActions'
 import { SessionTitleReader } from '../application/ports'
 import { State, WorktreeStore } from '../application/worktreeStore'
@@ -379,7 +380,7 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     ]
       .filter(Boolean)
       .join('  ·  ')
-    item.resourceUri = vscode.Uri.file(worktree.absolutePath)
+    item.resourceUri = rowUri(worktree.absolutePath)
     item.iconPath = new vscode.ThemeIcon(
       worktree.isMain ? 'home' : worktree.branch ? 'git-branch' : 'git-commit',
       worktree.claudeSessions.length > 0 ? new vscode.ThemeColor('charts.purple') : undefined

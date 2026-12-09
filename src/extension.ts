@@ -17,6 +17,9 @@ import { focusOn, summaryFooter, SummaryRecord } from './domain/sessionDigest'
 import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
 import { ClaudePrintRunner } from './infrastructure/claudePrintRunner'
 import { GitBranchSync } from './infrastructure/gitBranchSync'
+import { FocusedClaudeTab } from './infrastructure/focusedClaudeTab'
+import { FocusedSessionDecorations } from './presentation/focusedSessionDecorations'
+import { recordedSessionIds, worktreePathsOfSession } from './domain/focusedSession'
 import { FsSummaryStore } from './infrastructure/fsSummaryStore'
 import { FsPullRequestSidecarWriter } from './infrastructure/fsPullRequestSidecarWriter'
 import { GhPullRequestSource } from './infrastructure/ghPullRequestSource'
@@ -232,6 +235,18 @@ export function activate(context: vscode.ExtensionContext): void {
     nextActions
   )
   nextActions.onDidChange(() => provider.refresh())
+
+  // The rows of the session in the focused Claude tab get a subtle mark.
+  const decorations = new FocusedSessionDecorations()
+  const focusedTab = new FocusedClaudeTab(() => transcripts.titles(recordedSessionIds(store.current.repositories)))
+  const highlightFocused = (): void =>
+    decorations.highlight(focusedTab.current ? worktreePathsOfSession(focusedTab.current, store.current.repositories) : [])
+  focusedTab.onDidChange(highlightFocused)
+  store.onDidChange(() => {
+    highlightFocused()
+    focusedTab.sessionsChanged()
+  })
+  context.subscriptions.push(decorations, focusedTab, vscode.window.registerFileDecorationProvider(decorations))
 
   // The poller follows the scan: whatever branches exist are what it asks about.
   store.onDidChange((state) => pullRequests.setBranches(branchRefs(state.repositories)))
