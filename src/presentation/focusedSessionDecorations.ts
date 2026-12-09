@@ -9,7 +9,7 @@ export function rowUri(absolutePath: string): vscode.Uri {
 
 /**
  * A subtle mark on the rows of the session in the focused Claude tab: the
- * label takes the theme's highlight colour and a dot sits at the end.
+ * label takes the purple of the session branch icon and a dot sits at the end.
  */
 export class FocusedSessionDecorations implements vscode.FileDecorationProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<vscode.Uri[]>()
@@ -29,7 +29,7 @@ export class FocusedSessionDecorations implements vscode.FileDecorationProvider,
     if (uri.query !== ROW_QUERY || !this.highlighted.has(uri.fsPath)) {
       return undefined
     }
-    return new vscode.FileDecoration('●', 'Worked on by the session in the focused Claude tab', new vscode.ThemeColor('list.highlightForeground'))
+    return new vscode.FileDecoration('●', 'Worked on by the session in the focused Claude tab', new vscode.ThemeColor('charts.purple'))
   }
 
   dispose(): void {

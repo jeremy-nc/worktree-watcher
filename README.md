@@ -137,7 +137,8 @@ redraws as each lands.
 
 When a Claude chat open as an editor tab is the one you are looking at, the
 rows of every worktree its session is recorded in, across repositories, get
-a subtle mark: the label takes the theme's highlight colour and a `●` sits at
+a subtle mark: the label takes the purple of the
+session branch icon and a `●` sits at
 the end. Nothing moves or scrolls. Clicking into a file or this panel keeps
 the mark while the chat is still showing in its group.
 
