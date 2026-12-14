@@ -724,15 +724,25 @@ The three recognised kinds are the long ones you wait on; everything else stays
 **A command started in the background counts as running until its notification
 comes back.** Claude Code records a background command as a Bash call with
 `run_in_background`, and its end as a later `<task-notification>` naming the
-same tool-use id, whether it completed or was stopped. In between, the session
+same tool-use id, whether it completed or was stopped. Claude Code has
+recorded that notification as a user entry, an attachment and a queue
+operation, so every entry kind is read for it. In between, the session
 usually writes prose and goes idle, so the last entry alone would read `idle`
 while a ten-minute build runs; the open background command wins instead, on
 the row of the worktree it runs in. A question to you still comes first. A
 command started further back than the 64KB tail reaches is not seen, and
 reads as finished.
 
-Work a subagent does is in the subagent's own transcript, so a session that
-hands detekt to an agent reads as `running Agent`.
+**Subagents are read from their own transcripts.** Claude Code writes each one
+next to its session, in `<session-id>/subagents/agent-<id>.jsonl`. A subagent
+counts as at work until its last entry is its closing message, or the session
+receives its completion notice or hand-back, or it has written nothing for 30
+minutes, which is how a crashed one stops counting. Its activity is read with
+the same rules as a session's, so its row says `running detekt` on the worktree
+its command `cd`s into, and a file it edits marks the worktree holding the
+file. A session that ended its turn while agents it started are still at work
+reads `2 agents working` rather than `idle`. The subagents folder is watched
+like the session's own, so rows follow the agents as they go.
 
 **`idle` is not a judgement about elapsed time.** It is the literal reading of a
 transcript whose last entry is the assistant finishing its turn: nothing is

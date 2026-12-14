@@ -140,6 +140,10 @@ export interface WorktreeRemover {
 
 export interface ActivitySnapshot {
   readonly activity?: Activity
+  /** The session's background subagents still at work, each read from its own transcript. */
+  readonly agents?: readonly Activity[]
+  /** Where those subagents' transcripts are, once the session has started any. */
+  readonly agentsDirectory?: string
   /**
    * Directory holding the transcript that was actually read, so the store
    * watches where the session really is rather than where it was recorded.

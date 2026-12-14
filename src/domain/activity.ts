@@ -101,7 +101,9 @@ function lastEntryActivity(entries: readonly TranscriptEntry[], home: string): P
       if (call.name === 'Bash') {
         return commandActivity(call.input?.command ?? '', entry.cwd, home)
       }
-      return { label: `running ${call.name}` }
+      // An edit belongs to the worktree holding the file, wherever the session started.
+      const file = call.input?.file_path
+      return file?.startsWith('/') ? { label: `running ${call.name}`, directory: parentDirectory(file) } : { label: `running ${call.name}` }
     }
     if (entry.type === 'user') {
       // A tool result coming back means the model is about to carry on.
@@ -123,19 +125,7 @@ function lastEntryActivity(entries: readonly TranscriptEntry[], home: string): P
  * and reads as finished.
  */
 function openBackgroundCommand(entries: readonly TranscriptEntry[], home: string): ParsedActivity | undefined {
-  const finished = new Set<string>()
-  for (const entry of entries) {
-    if (entry.type !== 'user') {
-      continue
-    }
-    const text = userText(entry)
-    if (!text.includes('<task-notification>')) {
-      continue
-    }
-    for (const match of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) {
-      finished.add(match[1])
-    }
-  }
+  const finished = finishedTaskIds(entries)
 
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index]
@@ -160,15 +150,6 @@ function commandActivity(command: string, cwd: string | undefined, home: string)
   }
 }
 
-function userText(entry: TranscriptEntry): string {
-  const content = entry.message?.content
-  if (typeof content === 'string') {
-    return content
-  }
-  return Array.isArray(content)
-    ? content.map((part) => (part?.type === 'text' ? (part.text ?? '') : '')).join('\n')
-    : ''
-}
 
 /** `detekt`, `tests`, `build`, `detekt + tests`, or undefined for anything else. */
 export function commandTag(command: string): string | undefined {
@@ -221,6 +202,70 @@ export function activityIn(
   return found
 }
 
+/**
+ * Ids of background work the session has been told is over: the tool use and
+ * task ids in each `<task-notification>`, and the sender of each subagent
+ * hand-back. Claude Code has recorded these as user entries, attachments and
+ * queue operations, so every entry is searched, whatever its kind.
+ */
+function finishedTaskIds(entries: readonly TranscriptEntry[]): Set<string> {
+  const finished = new Set<string>()
+  for (const entry of entries) {
+    const text = JSON.stringify(entry)
+    if (text.includes('<task-notification>')) {
+      for (const match of text.matchAll(/<(?:tool-use-id|task-id)>([^<]+)<\/(?:tool-use-id|task-id)>/g)) {
+        finished.add(match[1])
+      }
+    }
+    for (const match of text.matchAll(/<agent-message from=\\?"([^"\\]+)\\?"/g)) {
+      finished.add(match[1])
+    }
+  }
+  return finished
+}
+
+/** The background work in a session's transcript tail that has been reported finished. */
+export function finishedBackgroundWork(transcriptTail: string): ReadonlySet<string> {
+  return finishedTaskIds(parseEntries(transcriptTail))
+}
+
+/**
+ * What a background subagent is doing, from its own transcript, or nothing
+ * once it has finished: its parent was told so, or its last entry is its
+ * closing message.
+ */
+export function agentActivity(
+  transcriptTail: string,
+  ids: { readonly agentId: string; readonly toolUseId?: string },
+  finished: ReadonlySet<string>,
+  home = ''
+): ParsedActivity | undefined {
+  if (finished.has(ids.agentId) || (ids.toolUseId !== undefined && finished.has(ids.toolUseId))) {
+    return undefined
+  }
+  const activity = parseActivity(transcriptTail, home)
+  return activity && activity.label !== 'idle' ? activity : undefined
+}
+
+/**
+ * A session's own reading, with its busy subagents taken into account: a
+ * session that ended its turn while agents it started are still at work is
+ * not idle.
+ */
+export function withAgents(own: Activity | undefined, agents: readonly Activity[]): Activity | undefined {
+  if (agents.length === 0 || (own !== undefined && own.label !== 'idle')) {
+    return own
+  }
+  return {
+    label: agents.length === 1 ? '1 agent working' : `${agents.length} agents working`,
+    at: Math.max(...agents.map((agent) => agent.at))
+  }
+}
+
+function parentDirectory(file: string): string {
+  return file.slice(0, file.lastIndexOf('/')) || '/'
+}
+
 interface TranscriptEntry {
   type?: string
   cwd?: string
@@ -232,7 +277,7 @@ interface TranscriptEntry {
           name?: string
           id?: string
           text?: string
-          input?: { command?: string; run_in_background?: boolean }
+          input?: { command?: string; run_in_background?: boolean; file_path?: string }
         }>
   }
 }

@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.55.1",
+  "version": "0.56.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
