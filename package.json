@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.56.0",
+  "version": "0.57.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -568,7 +568,15 @@
         "worktreeWatcher.github.organisation": {
           "type": "string",
           "default": "",
-          "description": "GitHub organisation that owns the repositories. Pull request status stays off until this is set."
+          "description": "GitHub organisation for a repository whose origin remote is not on GitHub. Every other repository's pull requests are looked up where its origin remote says it lives."
+        },
+        "worktreeWatcher.github.allowedOrganisations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "GitHub owners whose pull requests are looked up, such as `UpsideRealty` and `nc-helix`. Empty looks up every owner your repositories' `origin` remotes name. Repositories under any other owner show no pull request."
         },
         "worktreeWatcher.reviewRequests.scope": {
           "type": "string",

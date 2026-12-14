@@ -1,3 +1,5 @@
+import { GitHubRepository } from './gitHubRemote'
+
 /**
  * Domain model. Pure data and rules — no VS Code, no filesystem, no I/O.
  *
@@ -98,6 +100,8 @@ export function latestSession(worktree: Worktree): ClaudeSession | undefined {
 export interface Repository {
   readonly name: string
   readonly worktreesPath: string
+  /** Where its `origin` remote says it lives on GitHub, when it does. */
+  readonly gitHub?: GitHubRepository
   readonly worktrees: readonly Worktree[]
 }
 

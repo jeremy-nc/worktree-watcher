@@ -111,8 +111,35 @@ describe('buildQuery', () => {
     assert.match(built.text, /r1: search\(query: "is:pr repo:acme\/api-gateway head:feature\/three"/)
   })
 
-  it('builds nothing until an organisation is configured', () => {
+  it('builds nothing for a repository with neither a GitHub remote nor a configured organisation', () => {
     assert.equal(buildQuery([{ repository: 'widget-service', branch: 'chore/one' }], ''), undefined)
+  })
+
+  it("searches each repository where its remote says it lives, under its name there", () => {
+    const built = buildQuery(
+      [
+        { repository: 'platform-dbs', branch: 'feature/CONN-1387', gitHub: { owner: 'nc-helix', name: 'platform-dbs' } },
+        { repository: 'widgets-local', branch: 'chore/one', gitHub: { owner: 'acme', name: 'widgets' } },
+        { repository: 'no-remote', branch: 'chore/two' }
+      ],
+      'UpsideRealty'
+    )
+    assert.match(built?.text ?? '', /repo:nc-helix\/platform-dbs head:feature\/CONN-1387/)
+    assert.match(built?.text ?? '', /repo:acme\/widgets head:chore\/one/)
+    assert.match(built?.text ?? '', /repo:UpsideRealty\/no-remote head:chore\/two/)
+    assert.deepEqual([...(built?.repositoriesByAlias.values() ?? [])], ['platform-dbs', 'widgets-local', 'no-remote'])
+  })
+
+  it('leaves out owners missing from a non-empty allowlist, matching without case', () => {
+    const refs = [
+      { repository: 'platform-dbs', branch: 'one', gitHub: { owner: 'nc-helix', name: 'platform-dbs' } },
+      { repository: 'formik', branch: 'two', gitHub: { owner: 'jaredpalmer', name: 'formik' } },
+      { repository: 'upside', branch: 'three' }
+    ]
+    const built = buildQuery(refs, 'UpsideRealty', ['NC-Helix', 'upsiderealty'])
+    assert.match(built?.text ?? '', /repo:nc-helix\/platform-dbs/)
+    assert.match(built?.text ?? '', /repo:UpsideRealty\/upside/)
+    assert.doesNotMatch(built?.text ?? '', /jaredpalmer/)
   })
 
   it('deduplicates repeated branches', () => {

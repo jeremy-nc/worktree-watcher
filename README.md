@@ -433,6 +433,14 @@ r1: search(query: "is:pr repo:acme/api-gateway head:feature/c", …)
 
 Measured on a real `~/Code`: 17 branches → 15 PRs in one ~3.8s call.
 
+Each repository is searched where its `origin` remote says it lives, read from
+the main checkout's git config during the scan, under GitHub's name for it,
+which need not match the folder. So repositories under `nc-helix`, or any other
+owner, show their pull requests with nothing to configure. The organisation
+setting only stands in for a repository whose `origin` is not on GitHub.
+`worktreeWatcher.github.allowedOrganisations` narrows the lookups to the owners
+listed; empty, the default, looks up every owner the remotes name.
+
 Polling only runs while the panel is visible, backs off 4× (capped at 30 min) on
 failure, and keeps the last good results rather than blanking on error. The branch
 set is taken from each scan, so a refetch happens when worktrees change, not on a
@@ -441,7 +449,8 @@ timer alone.
 | Setting | Default | |
 |---|---|---|
 | `worktreeWatcher.github.enabled` | `true` | Turn the feature off entirely. |
-| `worktreeWatcher.github.organisation` | `acme` | Org that owns the repos. |
+| `worktreeWatcher.github.organisation` | `acme` | Owner for a repository whose `origin` is not on GitHub. |
+| `worktreeWatcher.github.allowedOrganisations` | `[]` | Owners whose pull requests are looked up; empty means all. |
 | `worktreeWatcher.github.pollMinutes` | `5` | Minutes between polls. |
 | `worktreeWatcher.reviewRequests.scope` | `personal` | `personal` names only you; `team` also matches any team you are in. |
 | `worktreeWatcher.reviewRequests.excludeDrafts` | `true` | Leave out drafts. |

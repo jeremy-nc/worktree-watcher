@@ -1,3 +1,5 @@
+import { GitHubRepository } from './gitHubRemote'
+
 /**
  * Pull request domain. Pure — no GitHub client, no VS Code.
  *
@@ -142,6 +144,8 @@ export function addressBotCommentsPrompt(
 export interface BranchRef {
   readonly repository: string
   readonly branch: string
+  /** The repository on GitHub, from its remote; the configured organisation and local name otherwise. */
+  readonly gitHub?: GitHubRepository
 }
 
 export function pullRequestKey(repository: string, branch: string): string {

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 import { PullRequestSource } from '../application/ports'
+import { isOwnerAllowed } from '../domain/gitHubRemote'
 import {
   BranchRef,
   CheckState,
@@ -34,7 +35,10 @@ const REQUEST_TIMEOUT_MS = 20_000
  * worktrees exist.
  */
 export class GhPullRequestSource implements PullRequestSource {
-  constructor(private readonly organisation: string) {}
+  constructor(
+    private readonly organisation: string,
+    private readonly allowedOwners: () => readonly string[] = () => []
+  ) {}
 
   async available(): Promise<boolean> {
     try {
@@ -46,7 +50,7 @@ export class GhPullRequestSource implements PullRequestSource {
   }
 
   async fetch(refs: readonly BranchRef[]): Promise<readonly PullRequest[]> {
-    const query = buildQuery(refs, this.organisation)
+    const query = buildQuery(refs, this.organisation, this.allowedOwners())
     if (!query) {
       return []
     }
@@ -68,23 +72,27 @@ export interface BuiltQuery {
 /**
  * Builds the aliased GraphQL search. Pure and exported so the query shape can be
  * tested without touching the network.
+ *
+ * Each repository is searched where its remote says it lives. The configured
+ * organisation only stands in for one with no GitHub remote; with neither,
+ * the repository is left out rather than searched as `repo:/name`. An owner
+ * missing from a non-empty allowlist is left out too.
  */
 export function buildQuery(
   refs: readonly BranchRef[],
-  organisation: string
+  organisation: string,
+  allowedOwners: readonly string[] = []
 ): BuiltQuery | undefined {
-  // Unconfigured until the user names their org. Building the search anyway
-  // would ask GitHub for `repo:/name`, which is not a repository.
-  if (!isSafeRef(organisation)) {
-    return undefined
-  }
-
-  const byRepository = new Map<string, string[]>()
+  const byRepository = new Map<string, { slug: string; branches: string[] }>()
   for (const ref of refs) {
-    if (!isSafeRef(ref.repository) || !isSafeRef(ref.branch)) {
+    const owner = ref.gitHub?.owner ?? organisation
+    const name = ref.gitHub?.name ?? ref.repository
+    if (![owner, name, ref.repository, ref.branch].every(isSafeRef) || !isOwnerAllowed(owner, allowedOwners)) {
       continue
     }
-    byRepository.set(ref.repository, [...(byRepository.get(ref.repository) ?? []), ref.branch])
+    const entry = byRepository.get(ref.repository) ?? { slug: `${owner}/${name}`, branches: [] }
+    entry.branches.push(ref.branch)
+    byRepository.set(ref.repository, entry)
   }
   if (byRepository.size === 0) {
     return undefined
@@ -93,7 +101,7 @@ export function buildQuery(
   const repositoriesByAlias = new Map<string, string>()
   const searches: string[] = []
 
-  for (const [repository, branches] of byRepository) {
+  for (const [repository, { slug, branches }] of byRepository) {
     const alias = `r${repositoriesByAlias.size}`
     repositoriesByAlias.set(alias, repository)
 
@@ -103,7 +111,7 @@ export function buildQuery(
       .join(' ')
 
     searches.push(
-      `  ${alias}: search(query: "is:pr repo:${organisation}/${repository} ${heads}", ` +
+      `  ${alias}: search(query: "is:pr repo:${slug} ${heads}", ` +
         `type: ISSUE, first: ${MAX_BRANCHES_PER_REPOSITORY}) { ...prFields }`
     )
   }

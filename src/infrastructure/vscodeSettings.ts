@@ -30,6 +30,13 @@ export class VscodeGitHubSettings implements GitHubSettings {
     return read<string>('github.organisation', '').trim()
   }
 
+  /** Owners whose pull requests are looked up; empty means every owner a remote names. */
+  get allowedOrganisations(): readonly string[] {
+    return read<string[]>('github.allowedOrganisations', [])
+      .map((owner) => owner.trim())
+      .filter((owner) => owner.length > 0)
+  }
+
   get pollMinutes(): number {
     return Math.max(1, read<number>('github.pollMinutes', 5))
   }

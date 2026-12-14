@@ -14,6 +14,7 @@ import {
   Worktree
 } from '../domain/model'
 import { PullRequest } from '../domain/pullRequest'
+import { GitHubRepository, originUrl, parseGitHubRemote } from '../domain/gitHubRemote'
 import {
   PULL_REQUEST_SIDECAR,
   parseSidecar,
@@ -65,7 +66,8 @@ export class FsWorktreeScanner implements WorktreeScanner {
         }
       }
 
-      repositories.push({ name, worktreesPath, worktrees })
+      const gitHub = await readGitHubRemote(path.join(rootPath, name))
+      repositories.push({ name, worktreesPath, worktrees, ...(gitHub && { gitHub }) })
     }
 
     return {
@@ -220,5 +222,15 @@ async function isDirectory(target: string): Promise<boolean> {
     return (await fs.stat(target)).isDirectory()
   } catch {
     return false
+  }
+}
+
+/** The main checkout's `origin`, read from its git config without running git. */
+async function readGitHubRemote(mainCheckout: string): Promise<GitHubRepository | undefined> {
+  try {
+    const url = originUrl(await fs.readFile(path.join(mainCheckout, '.git', 'config'), 'utf8'))
+    return url ? parseGitHubRemote(url) : undefined
+  } catch {
+    return undefined
   }
 }

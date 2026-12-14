@@ -22,6 +22,11 @@ describe('FsWorktreeScanner', () => {
 
     // A main checkout: .git is a DIRECTORY.
     await write(`${root}/widget-service/.git/HEAD`, 'ref: refs/heads/main\n')
+    // Its origin is on GitHub, under an owner and name of its own.
+    await write(
+      `${root}/widget-service/.git/config`,
+      '[core]\n\tbare = false\n[remote "upstream"]\n\turl = https://github.com/someone-else/fork.git\n[remote "origin"]\n\turl = git@github.com:nc-helix/widgets.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
+    )
 
     // Nested worktree whose folder path matches its branch.
     await worktreeFixture(
@@ -103,6 +108,13 @@ describe('FsWorktreeScanner', () => {
 
   after(async () => {
     await fs.rm(root, { recursive: true, force: true })
+  })
+
+  it("reads where each repository lives on GitHub from its origin remote", () => {
+    const widget = scan.repositories.find((repository) => repository.name === 'widget-service')
+    const report = scan.repositories.find((repository) => repository.name === 'report-service')
+    assert.deepEqual(widget?.gitHub, { owner: 'nc-helix', name: 'widgets' })
+    assert.equal(report?.gitHub, undefined)
   })
 
   it('finds one repository per .worktrees directory', () => {

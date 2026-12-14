@@ -131,9 +131,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const organisation = gitHubSettings.organisation
   const pullRequests = new PullRequestStore(
     sharedPullRequestSource(
-      new GhPullRequestSource(organisation),
+      new GhPullRequestSource(organisation, () => gitHubSettings.allowedOrganisations),
       shared,
-      organisation,
+      `${organisation}:${gitHubSettings.allowedOrganisations.join(',')}`,
       gitHubInterval
     ),
     gitHubSettings,
@@ -1729,11 +1729,15 @@ function sessionRefs(
 }
 
 /** Every non-main worktree with a branch, as something the poller can look up. */
-function branchRefs(repositories: readonly { name: string; worktrees: readonly { branch?: string; isMain: boolean }[] }[]): BranchRef[] {
+function branchRefs(repositories: readonly Repository[]): BranchRef[] {
   return repositories.flatMap((repository) =>
     repository.worktrees
       .filter((worktree) => !worktree.isMain && worktree.branch)
-      .map((worktree) => ({ repository: repository.name, branch: worktree.branch as string }))
+      .map((worktree) => ({
+        repository: repository.name,
+        branch: worktree.branch as string,
+        ...(repository.gitHub && { gitHub: repository.gitHub })
+      }))
   )
 }
 

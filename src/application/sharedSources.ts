@@ -58,7 +58,7 @@ export function sharedFetcher<T>(
 /** Order-independent, so two windows that scanned in a different order agree. */
 function refsKey(refs: readonly BranchRef[]): string {
   return refs
-    .map((ref) => `${ref.repository}#${ref.branch}`)
+    .map((ref) => `${ref.gitHub ? `${ref.gitHub.owner}/${ref.gitHub.name}:` : ''}${ref.repository}#${ref.branch}`)
     .sort()
     .join(',')
 }
