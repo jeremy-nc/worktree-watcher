@@ -107,8 +107,8 @@ describe('buildQuery', () => {
     )
     assert.ok(built)
     assert.equal(built.repositoriesByAlias.size, 2)
-    assert.match(built.text, /r0: search\(query: "is:pr repo:acme\/widget-service head:chore\/one head:chore\/two"/)
-    assert.match(built.text, /r1: search\(query: "is:pr repo:acme\/api-gateway head:feature\/three"/)
+    assert.match(built.text, /r0: search\(query: "is:pr repo:acme\/widget-service head:chore\/one head:chore\/two sort:updated-desc", type: ISSUE, first: 4\)/)
+    assert.match(built.text, /r1: search\(query: "is:pr repo:acme\/api-gateway head:feature\/three sort:updated-desc", type: ISSUE, first: 2\)/)
   })
 
   it('builds nothing for a repository with neither a GitHub remote nor a configured organisation', () => {

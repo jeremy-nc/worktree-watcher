@@ -105,19 +105,30 @@ export function buildQuery(
     const alias = `r${repositoriesByAlias.size}`
     repositoriesByAlias.set(alias, repository)
 
-    const heads = [...new Set(branches)]
-      .slice(0, MAX_BRANCHES_PER_REPOSITORY)
-      .map((branch) => `head:${branch}`)
-      .join(' ')
+    const unique = [...new Set(branches)].slice(0, MAX_BRANCHES_PER_REPOSITORY)
+    const heads = unique.map((branch) => `head:${branch}`).join(' ')
 
     searches.push(
-      `  ${alias}: search(query: "is:pr repo:${slug} ${heads}", ` +
-        `type: ISSUE, first: ${MAX_BRANCHES_PER_REPOSITORY}) { ...prFields }`
+      `  ${alias}: search(query: "is:pr repo:${slug} ${heads} sort:updated-desc", ` +
+        `type: ISSUE, first: ${resultsFor(unique.length)}) { ...prFields }`
     )
   }
 
   const text = `query {\n${searches.join('\n')}\n}\n${PR_FRAGMENT}`
   return { text, repositoriesByAlias }
+}
+
+/**
+ * GitHub charges a query for every node it could return, so each search asks
+ * for only as many pull requests as its branches can have: two per branch,
+ * newest first, which leaves room for a closed one beside its replacement.
+ * Asking for the full page on every search cost twenty times as much and
+ * spent the hourly allowance in a few polls.
+ */
+const RESULTS_PER_BRANCH = 2
+
+function resultsFor(branches: number): number {
+  return Math.min(branches * RESULTS_PER_BRANCH, MAX_BRANCHES_PER_REPOSITORY)
 }
 
 const PR_FRAGMENT = `fragment prFields on SearchResultItemConnection {

@@ -26,6 +26,8 @@ export class PullRequestStore implements Disposable {
   private state: PullRequestState = { status: 'idle', byBranch: new Map() }
   private refs: readonly BranchRef[] = []
   private timer?: ReturnType<typeof setTimeout>
+  /** When the next poll is due, after a success or a backoff; activating sooner waits for it. */
+  private nextDueAt = 0
   private consumers = 0
   private inFlight = false
   private settingsListener?: Disposable
@@ -33,7 +35,8 @@ export class PullRequestStore implements Disposable {
   constructor(
     private readonly source: PullRequestSource,
     private readonly settings: GitHubSettings,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly now: () => number = Date.now
   ) {}
 
   get current(): PullRequestState {
@@ -51,7 +54,14 @@ export class PullRequestStore implements Disposable {
         this.publish({ ...this.state, status: 'idle' })
         void this.poll()
       })
-      void this.poll()
+      // Coming back into view or focus resumes the schedule rather than
+      // restarting it: polling at once on every focus change ignored the backoff.
+      const wait = this.nextDueAt - this.now()
+      if (wait > 0) {
+        this.schedule(wait)
+      } else {
+        void this.poll()
+      }
     }
     return {
       dispose: () => {
@@ -135,6 +145,7 @@ export class PullRequestStore implements Disposable {
   }
 
   private schedule(delayMs: number): void {
+    this.nextDueAt = this.now() + delayMs
     clearTimeout(this.timer)
     this.timer = this.consumers > 0 ? setTimeout(() => void this.poll(), delayMs) : undefined
   }

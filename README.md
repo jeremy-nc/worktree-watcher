@@ -433,6 +433,14 @@ r1: search(query: "is:pr repo:acme/api-gateway head:feature/c", …)
 
 Measured on a real `~/Code`: 17 branches → 15 PRs in one ~3.8s call.
 
+GitHub charges a GraphQL query for every node it *could* return, so each search
+asks for two pull requests per branch, newest first, rather than a full page.
+On 36 branches across 18 repositories that is 74 points of the 5,000-point
+hourly allowance per poll; asking for 40 per search cost 742 and ran the
+allowance out within the hour, which also starved the `gh` calls Claude
+sessions make. A window coming back into view or focus resumes the poll
+schedule, including any backoff after a failure, instead of polling at once.
+
 Each repository is searched where its `origin` remote says it lives, read from
 the main checkout's git config during the scan, under GitHub's name for it,
 which need not match the folder. So repositories under `nc-helix`, or any other
