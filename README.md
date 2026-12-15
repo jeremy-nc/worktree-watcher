@@ -150,7 +150,7 @@ the worktrees change or a tab matches nothing known.
 
 ### Draft and ready
 
-Rows whose pull request is a draft have a `$(git-pull-request)` button that
+Rows whose pull request is a draft have an `$(eye)` button that
 marks it ready for review, after a confirmation, since its reviewers are
 notified at once. Rows whose pull request is open have a
 `$(git-pull-request-draft)` button that converts it back to a draft, with no
