@@ -1,9 +1,20 @@
-import { BranchRef, indexPullRequests, PullRequest, pullRequestKey } from '../domain/pullRequest'
+import {
+  applyStateOverrides,
+  BranchRef,
+  indexPullRequests,
+  PullRequest,
+  pullRequestKey,
+  PullRequestState as State,
+  StateOverride
+} from '../domain/pullRequest'
 import { Emitter } from './emitter'
 import { Disposable, GitHubSettings, Logger, PullRequestSource } from './ports'
 
 /** Failures back off rather than hammering a rate-limited or offline API. */
 const MAX_BACKOFF_MS = 30 * 60_000
+
+/** How long a confirmed change outlasts polls that have not caught up with it. */
+const OVERRIDE_MS = 10 * 60_000
 
 export interface PullRequestState {
   readonly status: 'idle' | 'disabled' | 'unavailable' | 'loading' | 'ready' | 'error'
@@ -28,6 +39,9 @@ export class PullRequestStore implements Disposable {
   private timer?: ReturnType<typeof setTimeout>
   /** When the next poll is due, after a success or a backoff; activating sooner waits for it. */
   private nextDueAt = 0
+  private overrides = new Map<string, StateOverride>()
+  /** What GitHub last said, before confirmed changes are laid over it. */
+  private polled: ReadonlyMap<string, PullRequest> = new Map()
   private consumers = 0
   private inFlight = false
   private settingsListener?: Disposable
@@ -48,10 +62,19 @@ export class PullRequestStore implements Disposable {
     return branch ? this.state.byBranch.get(pullRequestKey(repository, branch)) : undefined
   }
 
+  /**
+   * Shows a change GitHub just confirmed, such as marking ready for review,
+   * at once and without another request, and keeps it while polls lag behind.
+   */
+  confirmState(repository: string, branch: string, state: State): void {
+    this.overrides.set(pullRequestKey(repository, branch), { state, until: this.now() + OVERRIDE_MS })
+    this.publish(this.state.status)
+  }
+
   activate(): Disposable {
     if (++this.consumers === 1) {
       this.settingsListener = this.settings.onDidChange(() => {
-        this.publish({ ...this.state, status: 'idle' })
+        this.publish('idle')
         void this.poll()
       })
       // Coming back into view or focus resumes the schedule rather than
@@ -103,7 +126,7 @@ export class PullRequestStore implements Disposable {
       return
     }
     if (!this.settings.enabled) {
-      this.publish({ status: 'disabled', byBranch: new Map() })
+      this.publish('disabled', { byBranch: new Map(), fetchedAt: undefined })
       return
     }
     if (this.refs.length === 0) {
@@ -111,29 +134,25 @@ export class PullRequestStore implements Disposable {
     }
 
     this.inFlight = true
-    this.publish({ ...this.state, status: 'loading' })
+    this.publish('loading')
 
     try {
       if (!(await this.source.available())) {
         // Not an error: gh simply is not installed or signed in.
         this.logger.info('GitHub polling idle — `gh` is unavailable or not authenticated')
-        this.publish({ status: 'unavailable', byBranch: new Map() })
+        this.publish('unavailable', { byBranch: new Map(), fetchedAt: undefined })
         this.schedule(this.intervalMs)
         return
       }
 
       const pullRequests = await this.source.fetch(this.refs)
       this.logger.info(`GitHub: ${pullRequests.length} pull requests for ${this.refs.length} branches`)
-      this.publish({
-        status: 'ready',
-        byBranch: indexPullRequests(pullRequests),
-        fetchedAt: Date.now()
-      })
+      this.publish('ready', { byBranch: indexPullRequests(pullRequests), fetchedAt: Date.now() })
       this.schedule(this.intervalMs)
     } catch (error) {
       this.logger.error('GitHub poll failed', error)
       // Keep the last good results: stale status beats none.
-      this.publish({ ...this.state, status: 'error', error: describe(error) })
+      this.publish('error', { error: describe(error) })
       this.schedule(Math.min(this.intervalMs * 4, MAX_BACKOFF_MS))
     } finally {
       this.inFlight = false
@@ -150,9 +169,26 @@ export class PullRequestStore implements Disposable {
     this.timer = this.consumers > 0 ? setTimeout(() => void this.poll(), delayMs) : undefined
   }
 
-  private publish(state: PullRequestState): void {
-    this.state = state
-    this.changed.fire(state)
+  /**
+   * Publishes a status, with a new answer from GitHub when there is one, and
+   * otherwise the last one; confirmed changes are laid over it each time.
+   */
+  private publish(
+    status: PullRequestState['status'],
+    update: { byBranch?: ReadonlyMap<string, PullRequest>; fetchedAt?: number; error?: string } = {}
+  ): void {
+    if (update.byBranch) {
+      this.polled = update.byBranch
+    }
+    const { byBranch, overrides } = applyStateOverrides(this.polled, this.overrides, this.now())
+    this.overrides = overrides
+    this.state = {
+      status,
+      byBranch,
+      fetchedAt: 'fetchedAt' in update ? update.fetchedAt : this.state.fetchedAt,
+      ...(update.error !== undefined && { error: update.error })
+    }
+    this.changed.fire(this.state)
   }
 
   private stop(): void {

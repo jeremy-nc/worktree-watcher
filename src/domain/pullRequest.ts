@@ -242,3 +242,34 @@ export function indexPullRequests(
   }
   return index
 }
+
+/**
+ * A state change made from the panel that GitHub confirmed, held over the
+ * polled state until a poll agrees or it expires. Polls can lag a change:
+ * the shared cache serves results up to a poll interval old, and GitHub's
+ * search index trails a change by a few seconds.
+ */
+export interface StateOverride {
+  readonly state: PullRequestState
+  readonly until: number
+}
+
+export function applyStateOverrides(
+  byBranch: ReadonlyMap<string, PullRequest>,
+  overrides: ReadonlyMap<string, StateOverride>,
+  now: number
+): { byBranch: Map<string, PullRequest>; overrides: Map<string, StateOverride> } {
+  const applied = new Map(byBranch)
+  const remaining = new Map<string, StateOverride>()
+  for (const [key, override] of overrides) {
+    const polled = applied.get(key)
+    if (now >= override.until || polled?.state === override.state) {
+      continue
+    }
+    remaining.set(key, override)
+    if (polled) {
+      applied.set(key, { ...polled, state: override.state })
+    }
+  }
+  return { byBranch: applied, overrides: remaining }
+}

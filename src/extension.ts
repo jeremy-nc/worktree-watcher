@@ -308,11 +308,16 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   const readiness = new GhPullRequestReadiness()
-  const changeReadiness = async (done: string, change: () => Promise<void>): Promise<void> => {
+  const changeReadiness = async (
+    pullRequest: PullRequest,
+    state: 'open' | 'draft',
+    done: string,
+    change: () => Promise<void>
+  ): Promise<void> => {
     try {
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Updating pull request…' }, change)
       void vscode.window.setStatusBarMessage(done, 4000)
-      pullRequests.refresh()
+      pullRequests.confirmState(pullRequest.repository, pullRequest.branch, state)
     } catch (error) {
       void vscode.window.showErrorMessage(`Could not update the pull request: ${describeError(error)}`)
     }
@@ -483,13 +488,13 @@ export function activate(context: vscode.ExtensionContext): void {
         'Mark Ready'
       )
       if (choice === 'Mark Ready') {
-        await changeReadiness(`#${pullRequest.number} is ready for review`, () => readiness.markReady(pullRequest.url))
+        await changeReadiness(pullRequest, 'open', `#${pullRequest.number} is ready for review`, () => readiness.markReady(pullRequest.url))
       }
     }),
     vscode.commands.registerCommand('worktreeWatcher.convertToDraft', async (node?: Node) => {
       const pullRequest = node?.kind === 'worktree' ? provider.pullRequestFor(node.repository, node.worktree) : undefined
       if (pullRequest?.state === 'open') {
-        await changeReadiness(`#${pullRequest.number} is a draft again`, () => readiness.convertToDraft(pullRequest.url))
+        await changeReadiness(pullRequest, 'draft', `#${pullRequest.number} is a draft again`, () => readiness.convertToDraft(pullRequest.url))
       }
     }),
     vscode.commands.registerCommand('worktreeWatcher.openPullRequest', (node?: Node) => {

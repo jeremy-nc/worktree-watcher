@@ -155,7 +155,10 @@ marks it ready for review, after a confirmation, since its reviewers are
 notified at once. Rows whose pull request is open have a
 `$(git-pull-request-draft)` button that converts it back to a draft, with no
 confirmation. Both run `gh pr ready` on the pull request's URL, so repositories
-under any owner work, and the row refreshes when it is done.
+under any owner work. Once GitHub confirms, the row shows the new state at once,
+with no further request, and keeps it while polls catch up: the shared cache can
+serve an answer up to a poll interval old, and GitHub's search trails a change by
+a few seconds. It follows GitHub again once a poll agrees, or after 10 minutes.
 
 ### Next actions
 
