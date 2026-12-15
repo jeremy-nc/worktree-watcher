@@ -97,6 +97,12 @@ export interface TranscriptReader {
   transcript(sessionId: string): Promise<{ readonly text: string; readonly bytes: number } | undefined>
 }
 
+/** Moves a pull request between draft and ready for review. */
+export interface PullRequestReadiness {
+  markReady(url: string): Promise<void>
+  convertToDraft(url: string): Promise<void>
+}
+
 /** Compares a worktree's branch with the same branch on the remote. */
 export interface BranchSyncReader {
   sync(worktreePath: string, branch: string): Promise<BranchSync | undefined>

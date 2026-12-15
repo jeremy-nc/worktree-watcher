@@ -148,6 +148,15 @@ new chat, marks nothing. Chats in the sidebar are invisible to other
 extensions, so only editor tabs count. Titles are cached and read again when
 the worktrees change or a tab matches nothing known.
 
+### Draft and ready
+
+Rows whose pull request is a draft have a `$(git-pull-request)` button that
+marks it ready for review, after a confirmation, since its reviewers are
+notified at once. Rows whose pull request is open have a
+`$(git-pull-request-draft)` button that converts it back to a draft, with no
+confirmation. Both run `gh pr ready` on the pull request's URL, so repositories
+under any owner work, and the row refreshes when it is done.
+
 ### Next actions
 
 Rows with a session have a `$(lightbulb)` action that works out up to three

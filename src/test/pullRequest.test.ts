@@ -13,6 +13,7 @@ import {
   reviewSummary
 } from '../domain/pullRequest'
 import { buildQuery } from '../infrastructure/ghPullRequestSource'
+import { readinessArgs } from '../infrastructure/ghPullRequestReadiness'
 import {
   addressBotCommentsPrompt,
   botThreadsOf,
@@ -328,5 +329,13 @@ describe('addressBotCommentsPrompt', () => {
         'Fix the bot comments on https://github.com/example/core-service/pull/469 ${nope}'
       )
     })
+  })
+})
+
+describe('readinessArgs', () => {
+  it('marks ready with the URL alone, and converts to draft with --undo', () => {
+    const url = 'https://github.com/nc-helix/platform-dbs/pull/157'
+    assert.deepEqual(readinessArgs(url, true), ['pr', 'ready', url])
+    assert.deepEqual(readinessArgs(url, false), ['pr', 'ready', url, '--undo'])
   })
 })

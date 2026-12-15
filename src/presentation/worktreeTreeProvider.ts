@@ -388,7 +388,8 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     // The `.claude` suffix is what reveals the resume action in the context menu.
     const base = worktree.isMain ? 'worktreeWatcher.mainCheckout' : 'worktreeWatcher.worktree'
     const claude = worktree.claudeSessions.length > 0 ? `${base}.claude` : base
-    const withPr = pullRequest ? `${claude}.pr` : claude
+    // `.pr.draft` and `.pr.open` choose which way the readiness toggle points.
+    const withPr = pullRequest ? `${claude}.pr.${pullRequest.state}` : claude
     const withBuild = branchBuilds ? `${withPr}.build` : withPr
     // `.bots` reveals Address Bot Comments; only on a draft, which is the one
     // state draft-to-ready works on.

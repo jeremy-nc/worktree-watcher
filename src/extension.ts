@@ -17,6 +17,7 @@ import { focusOn, summaryFooter, SummaryRecord } from './domain/sessionDigest'
 import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
 import { ClaudePrintRunner } from './infrastructure/claudePrintRunner'
 import { GitBranchSync } from './infrastructure/gitBranchSync'
+import { GhPullRequestReadiness } from './infrastructure/ghPullRequestReadiness'
 import { FocusedClaudeTab } from './infrastructure/focusedClaudeTab'
 import { FocusedSessionDecorations } from './presentation/focusedSessionDecorations'
 import { recordedSessionIds, worktreePathsOfSession } from './domain/focusedSession'
@@ -306,6 +307,17 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   }
 
+  const readiness = new GhPullRequestReadiness()
+  const changeReadiness = async (done: string, change: () => Promise<void>): Promise<void> => {
+    try {
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Updating pull request…' }, change)
+      void vscode.window.setStatusBarMessage(done, 4000)
+      pullRequests.refresh()
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Could not update the pull request: ${describeError(error)}`)
+    }
+  }
+
   const openLatestSession = async (node: Node): Promise<void> => {
     const session = await chooseSession(node, 'Open which Claude session?', transcripts)
     if (session && node.kind === 'worktree') {
@@ -458,6 +470,27 @@ export function activate(context: vscode.ExtensionContext): void {
       store.refresh()
       pullRequests.refresh()
       builds.refresh()
+    }),
+    vscode.commands.registerCommand('worktreeWatcher.markReadyForReview', async (node?: Node) => {
+      const pullRequest = node?.kind === 'worktree' ? provider.pullRequestFor(node.repository, node.worktree) : undefined
+      if (!pullRequest || pullRequest.state !== 'draft') {
+        return
+      }
+      // Reviewers are notified the moment it is ready, which cannot be taken back.
+      const choice = await vscode.window.showWarningMessage(
+        `Mark #${pullRequest.number} ready for review?`,
+        { modal: true, detail: `${pullRequest.title}\n\nIts reviewers will be notified.` },
+        'Mark Ready'
+      )
+      if (choice === 'Mark Ready') {
+        await changeReadiness(`#${pullRequest.number} is ready for review`, () => readiness.markReady(pullRequest.url))
+      }
+    }),
+    vscode.commands.registerCommand('worktreeWatcher.convertToDraft', async (node?: Node) => {
+      const pullRequest = node?.kind === 'worktree' ? provider.pullRequestFor(node.repository, node.worktree) : undefined
+      if (pullRequest?.state === 'open') {
+        await changeReadiness(`#${pullRequest.number} is a draft again`, () => readiness.convertToDraft(pullRequest.url))
+      }
     }),
     vscode.commands.registerCommand('worktreeWatcher.openPullRequest', (node?: Node) => {
       if (node?.kind !== 'worktree') {

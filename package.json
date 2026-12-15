@@ -2,7 +2,7 @@
   "name": "worktree-watcher",
   "displayName": "Worktree Watcher",
   "description": "Panel listing every git worktree under a watched directory, grouped by repository and labelled by branch.",
-  "version": "0.57.1",
+  "version": "0.58.0",
   "publisher": "jeremyheritage",
   "license": "MIT",
   "engines": {
@@ -132,6 +132,18 @@
         "title": "Open Pull Request",
         "category": "Worktrees",
         "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "worktreeWatcher.markReadyForReview",
+        "title": "Mark Ready for Review",
+        "category": "Worktrees",
+        "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "worktreeWatcher.convertToDraft",
+        "title": "Convert to Draft",
+        "category": "Worktrees",
+        "icon": "$(git-pull-request-draft)"
       },
       {
         "command": "worktreeWatcher.addressBotComments",
@@ -296,6 +308,14 @@
         {
           "command": "worktreeWatcher.dismissNextActions",
           "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.markReadyForReview",
+          "when": "false"
+        },
+        {
+          "command": "worktreeWatcher.convertToDraft",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -345,6 +365,26 @@
           "command": "worktreeWatcher.openPullRequest",
           "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr/",
           "group": "inline@5"
+        },
+        {
+          "command": "worktreeWatcher.markReadyForReview",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr\\.draft/",
+          "group": "inline@6"
+        },
+        {
+          "command": "worktreeWatcher.convertToDraft",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr\\.open/",
+          "group": "inline@6"
+        },
+        {
+          "command": "worktreeWatcher.markReadyForReview",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr\\.draft/",
+          "group": "2_pr@1"
+        },
+        {
+          "command": "worktreeWatcher.convertToDraft",
+          "when": "view == worktreeWatcher.tree && viewItem =~ /worktreeWatcher\\.worktree.*\\.pr\\.open/",
+          "group": "2_pr@1"
         },
         {
           "command": "worktreeWatcher.addressBotComments",
