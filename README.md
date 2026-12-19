@@ -148,6 +148,21 @@ new chat, marks nothing. Chats in the sidebar are invisible to other
 extensions, so only editor tabs count. Titles are cached and read again when
 the worktrees change or a tab matches nothing known.
 
+### Disk use
+
+Each repository row says how much disk its worktrees take, beside the count:
+`audience-match-service 14 worktrees · 1.9 GB`. The `.worktrees` folder is
+measured with `du` at the lowest priority, one repository at a time, while the
+panel is in use: again when a repository's worktrees change, and otherwise
+every 30 minutes. Measured on a real `~/Code`, all 37 repositories took 7s, most
+of it the 3.7 GB of one; the row shows its count at once and the size when
+ready. One window measures and the others read its results from the shared
+cache, which also survives a reload. The main checkout is not counted.
+
+There is no cheaper exact figure: a folder's own size is its list of entries,
+and git knows only tracked files, while the bulk of a worktree is build output
+and dependencies it ignores.
+
 ### Draft and ready
 
 Rows whose pull request is a draft have a `$(check)` button that

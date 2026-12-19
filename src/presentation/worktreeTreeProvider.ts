@@ -94,7 +94,8 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
     private readonly filter: () => WorktreeFilter,
     private readonly filterContext: () => FilterContext,
     private readonly extraBotLogins: () => readonly string[],
-    private readonly nextActions: NextActionLookup
+    private readonly nextActions: NextActionLookup,
+    private readonly diskUsage: { sizeOf(worktreesPath: string): number | undefined }
   ) {
     this.store.onDidChange((state: State) => {
       if (state.status !== 'scanning') {
@@ -335,7 +336,7 @@ export class WorktreeTreeProvider implements vscode.TreeDataProvider<Node> {
       vscode.TreeItemCollapsibleState.Expanded
     )
     item.id = node.repository.worktreesPath
-    item.description = repositoryDescription(node.repository)
+    item.description = repositoryDescription(node.repository, this.diskUsage.sizeOf(node.repository.worktreesPath))
     item.iconPath = new vscode.ThemeIcon('repo')
     item.contextValue = 'worktreeWatcher.repository'
     item.resourceUri = vscode.Uri.file(node.repository.worktreesPath)

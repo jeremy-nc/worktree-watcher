@@ -4,6 +4,7 @@
  * presentation layer stays a thin mapping onto TreeItem.
  */
 import { Repository, Worktree } from './model'
+import { formatSize } from './diskUsage'
 
 export function worktreeLabel(worktree: Worktree): string {
   if (worktree.branch) {
@@ -68,12 +69,13 @@ export function worktreeDescription(worktree: Worktree, homePath: string): strin
   return worktree.branch && worktree.folderPath !== worktree.branch ? worktree.folderPath : undefined
 }
 
-export function repositoryDescription(repository: Repository): string | undefined {
+export function repositoryDescription(repository: Repository, bytes?: number): string | undefined {
   const count = repository.worktrees.filter((worktree) => !worktree.isMain).length
   if (count === 0) {
     return 'no worktrees'
   }
-  return count === 1 ? '1 worktree' : `${count} worktrees`
+  const worktrees = count === 1 ? '1 worktree' : `${count} worktrees`
+  return bytes === undefined ? worktrees : `${worktrees}  ·  ${formatSize(bytes)}`
 }
 
 /** Main checkout first, then branches alphabetically. */

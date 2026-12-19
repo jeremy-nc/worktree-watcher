@@ -17,6 +17,8 @@ import { focusOn, summaryFooter, SummaryRecord } from './domain/sessionDigest'
 import { groupByDay, recentWorktrees, RecentWorktree, whereDescription, whereDetail } from './domain/whereWasI'
 import { ClaudePrintRunner } from './infrastructure/claudePrintRunner'
 import { GitBranchSync } from './infrastructure/gitBranchSync'
+import { DuDiskUsage } from './infrastructure/duDiskUsage'
+import { DiskUsageStore } from './application/diskUsageStore'
 import { GhPullRequestReadiness } from './infrastructure/ghPullRequestReadiness'
 import { FocusedClaudeTab } from './infrastructure/focusedClaudeTab'
 import { FocusedSessionDecorations } from './presentation/focusedSessionDecorations'
@@ -217,6 +219,10 @@ export function activate(context: vscode.ExtensionContext): void {
     logger
   )
 
+  // How much disk each repository's worktrees take, measured in the background.
+  const diskUsage = new DiskUsageStore(new DuDiskUsage(), shared, logger)
+  context.subscriptions.push(diskUsage)
+
   // Per window: one window can watch open pull requests while another shows everything.
   let filter = parseFilter(context.workspaceState.get(FILTER_KEY))
   const filterContext = (): FilterContext => ({
@@ -233,8 +239,11 @@ export function activate(context: vscode.ExtensionContext): void {
     () => filter,
     filterContext,
     () => settings.extraBotLogins,
-    nextActions
+    nextActions,
+    diskUsage
   )
+  diskUsage.onDidChange(() => provider.refresh())
+  store.onDidChange((state) => diskUsage.setRepositories(state.repositories))
   nextActions.onDidChange(() => provider.refresh())
 
   // The rows of the session in the focused Claude tab get a subtle mark.
@@ -352,7 +361,8 @@ export function activate(context: vscode.ExtensionContext): void {
       store.activate(),
       activities.activate(),
       builds.activate(),
-      reviewRequests.activate()
+      reviewRequests.activate(),
+      diskUsage.activate()
     ]
     return new vscode.Disposable(() => running.forEach((item) => item.dispose()))
   }

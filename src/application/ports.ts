@@ -97,6 +97,11 @@ export interface TranscriptReader {
   transcript(sessionId: string): Promise<{ readonly text: string; readonly bytes: number } | undefined>
 }
 
+/** Measures how much disk a folder takes, in bytes. */
+export interface DiskUsageReader {
+  sizeOf(directory: string): Promise<number | undefined>
+}
+
 /** Moves a pull request between draft and ready for review. */
 export interface PullRequestReadiness {
   markReady(url: string): Promise<void>
